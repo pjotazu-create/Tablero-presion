@@ -334,7 +334,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <details><summary>¿Desde internet se puede cambiar algo del tablero?</summary>
     <p>No. Por internet solo se mira y se descarga. Los límites, la hora y el WiFi se cambian en la planta, y los límites de alarma además se confirman con el PIN en el tablero.</p></details>
   <details><summary>La página dice «Sin conexión con el tablero»</summary>
-    <p>Revise que su celular o computadora esté en la red correcta. La alarma del tablero sigue funcionando aunque la página no se conecte.</p></details>
+    <p>Revise que su celular o computadora esté en la red correcta. La alarma no depende de esta página ni de internet. Para saber su estado, mire el tablero.</p></details>
   <p class="mute" id="version"></p>
 </section>
 
@@ -510,8 +510,9 @@ function crear(root,op){
   function uniq(a,isEv){
     var m=new Map();
     a.forEach(function(r){
-      var key=r.t+'|'+r.seq+(isEv?'|'+r.tipo:''),prev=m.get(key);
-      if(prev&&prev.raw!==r.raw){S.conflicts++;S.bad.push({t:r.t,file:r.file,line:'',why:'dos archivos traen el mismo registro con datos distintos ('+prev.file+' y '+r.file+'); se conserva el primero'});return}
+      /* el número de fila (seq) identifica el registro, igual que en la nube; los archivos deben ser de un mismo tablero */
+      var key=isFinite(r.seq)?'s'+r.seq:'t'+r.t+'|'+r.raw,prev=m.get(key);
+      if(prev&&prev.raw!==r.raw){S.conflicts++;S.bad.push({t:r.t,file:r.file,line:'',why:'hay dos registros con el número '+r.seq+' y datos distintos ('+prev.file+' y '+r.file+'); se conserva el primero. ¿Son archivos de tableros distintos?'});return}
       if(!prev)m.set(key,r);
     });
     return Array.from(m.values()).sort(function(a,b){return a.t-b.t||a.seq-b.seq});
@@ -1517,15 +1518,15 @@ function pintarInicio(){
   if(sinCon&&NUBE){
     box.className='estado off';lbl.textContent='SIN CONEXIÓN CON EL SERVIDOR';
     val.textContent='—';val.className='val';
-    txt.textContent='Este equipo no recibe respuesta del servidor de internet. Revise su conexión. La alarma del tablero sigue funcionando.';
+    txt.textContent='Este equipo no recibe respuesta del servidor de internet. Revise su conexión. La alarma no depende de esta página ni de internet. Para saber su estado, mire el tablero.';
   }else if(viejo&&NUBE){
     box.className='estado off';lbl.textContent='SIN DATOS RECIENTES DEL TABLERO';
     val.textContent='—';val.className='val';
-    txt.textContent='El tablero no envía datos a internet desde '+fdt(a.ahora_ms-0)+(a.presion_bar!==null?' (último valor '+nf(a.presion_bar)+' bar, ya no vale)':'')+'. Puede ser un corte de internet o de WiFi en la planta. La alarma del tablero funciona igual y los datos se suben cuando vuelve la conexión.';
+    txt.textContent='El tablero no envía datos a internet desde '+fdt(a.ahora_ms-0)+(a.presion_bar!==null?' (último valor '+nf(a.presion_bar)+' bar, ya no vale)':'')+'. Puede ser un corte de internet o de WiFi en la planta. Los datos se suben solos cuando vuelve la conexión. La alarma no depende de esta página ni de internet. Para saber su estado, mire el tablero.';
   }else if(sinCon){
     box.className='estado off';lbl.textContent='SIN CONEXIÓN CON EL TABLERO';
     val.textContent='—';val.className='val';
-    txt.textContent='No se sabe la presión actual. Último dato recibido a las '+fhms(a.ahora_ms)+(a.presion_bar!==null?' ('+nf(a.presion_bar)+' bar, ya no vale)':'')+'. La alarma del tablero sigue funcionando.';
+    txt.textContent='No se sabe la presión actual. Último dato recibido a las '+fhms(a.ahora_ms)+(a.presion_bar!==null?' ('+nf(a.presion_bar)+' bar, ya no vale)':'')+'. La alarma no depende de esta página ni de internet. Para saber su estado, mire el tablero.';
   }else if(viejo){
     box.className='estado off';lbl.textContent='DATO SIN ACTUALIZAR';
     val.textContent='—';val.className='val';
