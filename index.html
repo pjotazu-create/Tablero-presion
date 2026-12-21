@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://ebwaldfksqhqrpazuayu.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRES-ESP32 · Presión</title>
+<style>
+/* PRES-ESP32 · estilos de la página del tablero y del visor del histórico.
+   Sin fuentes ni recursos externos. Colores claros y oscuros según el sistema. */
+:root{color-scheme:light dark;
+--bg:#ffffff;--ink:#10131a;--mute:#5a6070;--line:#d9dce3;--soft:#f2f4f7;
+--blue:#0b4f8a;--band:rgba(11,79,138,.16);--red:#c1121f;--amber:#a66300;--ok:#1f7a3a;--gray:#5f6673;
+--st-ok:#1f7a3a;--st-warn:#b26b00;--st-bad:#c1121f;--st-off:#5f6673;--st-info:#0b4f8a}
+@media(prefers-color-scheme:dark){:root{
+--bg:#0f1217;--ink:#e8eaf0;--mute:#9aa1b2;--line:#2a2f3a;--soft:#171b22;
+--blue:#6fb0ea;--band:rgba(111,176,234,.20);--red:#ff6b6b;--amber:#f0b44c;--ok:#5fd38a;--gray:#8a92a3}}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:hidden}
+main{max-width:1240px;margin:0 auto;padding:0 16px 48px}
+h1{font-weight:700;font-size:clamp(26px,4.4vw,40px);line-height:1.1;margin:20px 0 6px}
+h2{font-weight:700;font-size:clamp(19px,2.4vw,24px);line-height:1.25;margin:0 0 4px}
+h3{font-weight:700;font-size:19px;margin:32px 0 8px}
+p{margin:0 0 8px;max-width:70ch}
+a{color:var(--blue)}
+.mute{color:var(--mute);font-size:14px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer}
+button:hover{background:var(--soft)}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--blue);color:var(--bg);border-color:var(--blue);font-weight:600}
+button.danger{border-color:var(--red);color:var(--red)}
+button.big{min-height:56px;font-size:18px;width:100%}
+input,select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input:disabled{color:var(--mute);background:var(--soft)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+label.f{display:flex;flex-direction:column;font-size:14px;color:var(--mute);gap:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th{text-align:start;font-weight:700;font-size:14px;color:var(--mute);border-bottom:1px solid var(--line);padding:6px 10px 6px 0}
+td{border-bottom:1px solid var(--line);padding:7px 10px 7px 0;vertical-align:top}
+.tag{display:inline-block;padding:0 8px;border-radius:99px;font-size:13px;background:var(--soft)}
+.tag.r{background:var(--red);color:var(--bg)}.tag.g{background:var(--ok);color:var(--bg)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+/* ---- visor del histórico ---- */
+.h-demo,.demo-bar{background:#ffd84d;color:#10131a;font-weight:700;padding:10px 16px;border-radius:8px;margin:10px 0}
+.h-drop{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;border:2px dashed var(--line);border-radius:12px;padding:18px 20px;margin:14px 0 10px}
+.h-drop.over{border-color:var(--blue);background:var(--soft)}
+.h-msg{min-height:22px;font-size:14px;color:var(--red)}
+.h-ctrl{margin:10px 0 14px;gap:10px 14px}
+.h-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));column-gap:16px;border-top:1px solid var(--line);margin:8px 0 22px}
+.h-kpi div{border-bottom:1px solid var(--line);padding:12px 0}
+.h-kpi b{display:block;font-weight:700;font-size:clamp(22px,3vw,30px);line-height:1.15;font-variant-numeric:tabular-nums}
+.h-kpi span{font-size:14px;color:var(--mute)}
+.h-kpi .bad b{color:var(--red)}
+.h-wrap{position:relative;margin-top:10px;touch-action:pan-y}
+.h-svg{display:block;width:100%;height:clamp(280px,50vh,460px);user-select:none;-webkit-user-select:none;cursor:crosshair}
+.h-svg text,.spark text{font:13px system-ui,"Segoe UI",Roboto,Arial,sans-serif;fill:var(--mute)}
+.h-tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;line-height:1.4;box-shadow:0 4px 18px rgba(0,0,0,.12);display:none;max-width:280px;font-variant-numeric:tabular-nums;z-index:2}
+.h-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:6px}
+.h-legend i{display:inline-block;width:22px;height:10px;margin-right:6px;vertical-align:middle;border-radius:2px}
+.h-empty{display:flex;align-items:center;justify-content:center;text-align:center;height:clamp(280px,50vh,460px);background:var(--soft);border-radius:12px;color:var(--mute);padding:20px}
+.h-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:0 40px}
+.h-box{max-height:460px;overflow:auto}
+
+/* ---- página del tablero ---- */
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top-in{max-width:1240px;margin:0 auto;padding:6px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top-in .name{font-weight:700;font-size:18px;margin-right:auto}
+.top-in .who{font-size:14px;color:var(--mute)}
+nav.menu{display:flex;gap:4px;flex-wrap:wrap;max-width:1240px;margin:0 auto;padding:0 16px 6px}
+nav.menu a{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;text-decoration:none;color:var(--ink);font-weight:600}
+nav.menu a[aria-current=page]{background:var(--blue);color:var(--bg)}
+@media(max-width:700px){
+  nav.menu{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);padding:4px;justify-content:space-around;z-index:6;gap:0}
+  nav.menu a{flex:1;justify-content:center;padding:0 4px;font-size:13px;min-height:52px;text-align:center}
+  body.con-menu main{padding-bottom:84px}
+}
+.screen{padding-top:4px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0;background:var(--bg)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 24px}
+
+/* ingreso */
+.login{max-width:420px;margin:6vh auto 0}
+.login h1{margin-bottom:2px}
+.login label.f{margin:14px 0 0}
+.pw{display:flex;gap:6px}.pw input{flex:1}
+.err{color:var(--red);font-weight:600;min-height:24px;margin:10px 0}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+
+/* inicio */
+.estado{border-radius:14px;padding:18px 20px;color:#fff;background:var(--st-off);margin:12px 0}
+.estado.ok{background:var(--st-ok)}.estado.warn{background:var(--st-warn)}.estado.bad{background:var(--st-bad)}.estado.info{background:var(--st-info)}
+.estado.off{background:repeating-linear-gradient(135deg,#4a505c 0 14px,#5b616d 14px 28px)}
+.estado .lbl{font-size:clamp(20px,3.4vw,28px);font-weight:800;letter-spacing:.01em}
+.estado .val{font-size:clamp(56px,13vw,104px);font-weight:800;line-height:1;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+.estado .val small{font-size:.4em;font-weight:700}
+.estado .val.viejo{text-decoration:line-through;opacity:.55}
+.estado .txt{font-size:17px}
+.lims{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.lims div{border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.lims b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.sis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.sis div{border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.sis span{display:block;font-size:13px;color:var(--mute)}
+.sis b{font-size:17px}
+.sis .bad b{color:var(--red)}.sis .warn b{color:var(--amber)}
+.avisos{margin:8px 0;padding:0;list-style:none}
+.avisos li{background:var(--soft);border-left:5px solid var(--amber);padding:8px 12px;margin:6px 0;border-radius:6px;font-weight:600}
+.spark{width:100%;height:180px;display:block}
+
+/* configuración y usuarios */
+.param{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:end;border-bottom:1px solid var(--line);padding:14px 0}
+.param .nm{font-weight:700}
+.param .cur{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.param .rg{font-size:14px;color:var(--mute)}
+.param .ed{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.param .ed input{width:8em}
+.pend{background:var(--soft);border-left:6px solid var(--amber);border-radius:8px;padding:12px 16px;margin:12px 0}
+.ok-msg{color:var(--ok);font-weight:600}
+dialog{border:1px solid var(--line);border-radius:14px;padding:20px;max-width:min(94vw,460px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.cmp{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0;font-size:18px}
+.cmp b{font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:20;max-width:90vw}
+@media(prefers-reduced-motion:no-preference){.toast{transition:opacity .3s}}
+
+</style>
+<!-- Página del tablero PRES-ESP32. La sirve el ESP32 (o el servidor en la nube) sin internet ni librerías.
+     Pantallas: ingreso, inicio, histórico, descargas, configuración, usuarios y ayuda.
+     Contrato con el servidor: API.md. Permisos: herramientas/permisos.json (los decide el servidor). -->
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <div class="top-in">
+    <span class="name" id="equipo">PRES-ESP32</span>
+    <span class="who" id="quien"></span>
+    <button type="button" id="salir">Salir</button>
+  </div>
+  <nav class="menu" id="menu" aria-label="Pantallas">
+    <a href="#inicio" data-p="inicio">Inicio</a>
+    <a href="#historico" data-p="historico">Histórico</a>
+    <a href="#descargas" data-p="descargas" data-perfil="descarga">Descargas</a>
+    <a href="#configuracion" data-p="configuracion" data-perfil="admin">Ajustes</a>
+    <a href="#usuarios" data-p="usuarios">Usuarios</a>
+    <a href="#ayuda" data-p="ayuda">Ayuda</a>
+  </nav>
+</header>
+<div id="demoBar" class="demo-bar" hidden style="margin:0;border-radius:0;text-align:center">DEMOSTRACIÓN: datos inventados, sin tablero conectado.
+  <span id="demoCtl"></span></div>
+
+<main>
+
+<!-- 1. INGRESO -->
+<section id="p-ingreso" class="screen login" hidden>
+  <h1>Presión de línea</h1>
+  <p class="mute" id="ingEquipo">Tablero PRES-ESP32</p>
+  <form id="fIngreso" autocomplete="on">
+    <label class="f">Usuario<input id="iUsuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="f">Contraseña
+      <span class="pw"><input id="iClave" name="password" type="password" autocomplete="current-password" required><button type="button" id="verClave" aria-pressed="false">Mostrar</button></span>
+    </label>
+    <div class="err" id="ingErr" role="alert"></div>
+    <button class="main big" type="submit" id="bIngresar">Ingresar</button>
+  </form>
+  <details id="olvideBox"><summary>Olvidé mi contraseña</summary><div id="olvide">
+    <p>Pida al administrador que le asigne una contraseña temporal en <b>Usuarios</b>.</p>
+    <p>Si el administrador olvidó la suya, se recupera en el propio tablero: en la pantalla táctil entre a <b>Configuración</b> con el PIN y toque <b>Restablecer contraseña web de administrador</b>. El tablero muestra una contraseña temporal durante 60 segundos.</p>
+  </div></details>
+  <details id="demoBox"><summary>Probar sin tablero (demostración)</summary>
+    <p>Usa datos inventados y no se conecta a ningún equipo. Puede entrar con cualquiera de estos usuarios de prueba:</p>
+    <div class="row">
+      <button type="button" data-demo="operador01">Operador (consulta)</button>
+      <button type="button" data-demo="supervisor01">Supervisor (descarga)</button>
+      <button type="button" data-demo="mantenimiento01">Mantenimiento (administrador)</button>
+    </div>
+  </details>
+</section>
+
+<!-- 1b. CAMBIO DE CONTRASEÑA OBLIGATORIO -->
+<section id="p-cambio" class="screen login" hidden>
+  <h1>Cree su contraseña</h1>
+  <p>Es su primer ingreso o le asignaron una contraseña temporal. Elija una contraseña nueva para continuar.</p>
+  <form id="fCambio">
+    <label class="f">Contraseña actual (la temporal)<input id="cActual" type="password" autocomplete="current-password" required></label>
+    <label class="f">Contraseña nueva, al menos 10 caracteres<input id="cNueva" type="password" autocomplete="new-password" minlength="10" required></label>
+    <label class="f">Repita la contraseña nueva<input id="cNueva2" type="password" autocomplete="new-password" minlength="10" required></label>
+    <div class="err" id="cErr" role="alert"></div>
+    <button class="main big" type="submit">Guardar contraseña</button>
+  </form>
+</section>
+
+<!-- 2. INICIO -->
+<section id="p-inicio" class="screen" hidden>
+  <div class="estado off" id="estBox" aria-live="polite">
+    <div class="lbl" id="estLbl">Conectando…</div>
+    <div class="val" id="estVal">—</div>
+    <div class="txt" id="estTxt"></div>
+  </div>
+  <div class="lims">
+    <div><span class="mute">Preaviso de baja presión</span><b id="limPre">—</b></div>
+    <div><span class="mute">Límite de alarma</span><b id="limAl">—</b></div>
+  </div>
+  <ul class="avisos" id="avisos"></ul>
+  <div class="sis" id="sis"></div>
+  <h3>Presión durante la última hora</h3>
+  <svg class="spark" id="spark" aria-label="Presión de la última hora"></svg>
+  <p class="mute" id="sparkNote"></p>
+</section>
+
+<!-- 3. HISTÓRICO -->
+<section id="p-historico" class="screen" hidden>
+  <h1>Histórico</h1>
+  <div id="histRoot"></div>
+</section>
+
+<!-- 4. DESCARGAS -->
+<section id="p-descargas" class="screen" hidden>
+  <h1>Descargar datos</h1>
+  <p class="mute">Baja un archivo CSV que abre en Excel (separador «;» y coma decimal). Los datos no se modifican y la descarga queda registrada con su usuario.</p>
+  <div class="card">
+    <div class="row" id="dlPres"><button type="button" data-d="1">Hoy</button><button type="button" data-d="7">7 días</button><button type="button" data-d="30">30 días</button><button type="button" data-d="365">1 año</button></div>
+    <div class="row" style="margin-top:10px">
+      <label class="f">Desde<input type="date" id="dlDesde"></label>
+      <label class="f">Hasta<input type="date" id="dlHasta"></label>
+    </div>
+    <fieldset style="border:0;padding:0;margin:14px 0">
+      <legend class="mute">Qué datos</legend>
+      <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlTipo" value="mediciones" checked> Mediciones (presión cada intervalo)</label>
+      <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlTipo" value="eventos"> Eventos (alarmas, cortes, cambios)</label>
+      <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlTipo" value="ambos"> Los dos (2 archivos)</label>
+    </fieldset>
+    <p id="dlEst" class="mute"></p>
+    <button type="button" class="main big" id="dlBtn">Descargar CSV</button>
+    <p id="dlMsg" class="err"></p>
+  </div>
+  <details><summary>¿Cómo abro el archivo en Excel?</summary>
+    <p>Haga doble clic en el archivo. Si las columnas aparecen juntas, en Excel use <b>Datos › Desde texto/CSV</b>, elija el archivo y como delimitador «Punto y coma».</p>
+  </details>
+</section>
+
+<!-- 5. CONFIGURACIÓN -->
+<section id="p-configuracion" class="screen" hidden>
+  <h1>Ajustes del tablero</h1>
+  <div id="cfgPend"></div>
+  <p class="mute">Los límites de alarma se cargan aquí pero se aplican recién cuando alguien los confirma con el PIN en la pantalla del tablero. El resto se aplica al confirmar en esta página.</p>
+  <div id="cfgList"></div>
+  <div class="grid2">
+    <div>
+      <h3>Fecha y hora</h3>
+      <p>Tablero: <b id="hTab">—</b><br>Este dispositivo: <b id="hDis">—</b></p>
+      <div class="row"><button type="button" id="hUsar">Usar la hora de este dispositivo</button></div>
+      <div class="row" style="margin-top:10px"><label class="f">Ajuste manual<input type="datetime-local" id="hMan"></label><button type="button" id="hManBtn">Aplicar</button></div>
+    </div>
+    <div>
+      <h3>WiFi</h3>
+      <p>Red actual: <b id="wActual">—</b></p>
+      <form id="fWifi">
+        <label class="f">Nombre de la red (SSID)<input id="wSsid" autocomplete="off" maxlength="32" required></label>
+        <label class="f">Contraseña de la red<span class="pw"><input id="wClave" type="password" autocomplete="off" maxlength="63"><button type="button" id="wVer">Mostrar</button></span></label>
+        <p class="mute">Si los datos están mal, el tablero vuelve a la red anterior en 2 minutos. Mientras cambia de red esta página puede perder la conexión.</p>
+        <button type="submit">Cambiar red</button>
+      </form>
+    </div>
+  </div>
+  <h3>Historial de cambios</h3>
+  <div class="scroll"><table class="stack" id="cfgHist"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Cambio</th></tr></thead><tbody></tbody></table></div>
+  <h3 id="diagT">Diagnóstico del equipo</h3>
+  <div class="scroll"><table id="diag"><tbody></tbody></table></div>
+</section>
+
+<!-- 6. USUARIOS -->
+<section id="p-usuarios" class="screen" hidden>
+  <h1>Usuarios</h1>
+  <div class="card">
+    <h2>Cambiar mi contraseña</h2>
+    <form id="fMiClave">
+      <label class="f">Contraseña actual<input id="mActual" type="password" autocomplete="current-password" required></label>
+      <label class="f">Contraseña nueva, al menos 10 caracteres<input id="mNueva" type="password" autocomplete="new-password" minlength="10" required></label>
+      <label class="f">Repita la contraseña nueva<input id="mNueva2" type="password" autocomplete="new-password" minlength="10" required></label>
+      <div class="err" id="mErr" role="alert"></div>
+      <button type="submit" class="main">Guardar</button>
+      <p class="mute">Al cambiarla se cierran sus otras sesiones abiertas.</p>
+    </form>
+  </div>
+  <div id="uAdmin" hidden>
+    <h2 style="margin-top:28px">Todos los usuarios</h2>
+    <p class="mute" id="uNota">Hasta 10 usuarios. Siempre debe quedar al menos un administrador activo.</p>
+    <div class="scroll"><table class="stack" id="uTab"><thead><tr><th>Usuario</th><th>Perfil</th><th>Estado</th><th>Último ingreso</th><th>Sesiones</th><th>Acciones</th></tr></thead><tbody></tbody></table></div>
+    <div class="row" style="margin-top:12px"><button type="button" id="uNuevo" class="main">Agregar usuario</button><button type="button" id="uCerrarTodas">Cerrar las sesiones de todos los demás</button></div>
+  </div>
+</section>
+
+<!-- 7. AYUDA -->
+<section id="p-ayuda" class="screen" hidden>
+  <h1>Ayuda</h1>
+  <h3>Cada pantalla</h3>
+  <p><b>Inicio.</b> La presión actual en grande y el estado con su color. Abajo, los límites, el estado de la energía, la batería, el registro de datos y el WiFi, y la presión de la última hora.</p>
+  <p><b>Histórico.</b> Elija 24 h, 7 días, 30 días o fechas «Desde» y «Hasta». La línea azul es el promedio de cada intervalo y la franja celeste, el mínimo y el máximo. La línea roja es el límite de alarma. Lo rayado son períodos sin datos. Arrastre sobre el gráfico para ampliar y toque un punto para ver sus valores.</p>
+  <p><b>Descargas.</b> Elija fechas y tipo de datos, y toque «Descargar CSV». Solo para los perfiles Descarga y Administrador.</p>
+  <p><b>Ajustes.</b> Solo para el administrador. Los límites de alarma se confirman con el PIN en el tablero.</p>
+  <p><b>Usuarios.</b> Cambie su contraseña. El administrador agrega usuarios, asigna contraseñas temporales y cierra sesiones.</p>
+  <h3>Preguntas frecuentes</h3>
+  <details><summary>¿Qué significa cada color?</summary>
+    <p><b style="color:var(--st-ok)">Verde</b>: presión normal. <b style="color:var(--st-warn)">Naranja</b>: preaviso, presión baja esperando confirmación o alarma inhibida en el tablero. <b style="color:var(--st-bad)">Rojo</b>: alarma por baja presión, falla del sensor o falla interna; el tablero está avisando. <b>Gris rayado</b>: esta página perdió la conexión con el tablero o el dato no está actualizado. No significa que la presión esté bien ni mal: no se sabe.</p></details>
+  <details><summary>¿Qué hago si suena la alarma?</summary>
+    <p>Siga el procedimiento de la planta para baja presión. El silencio y la prueba de la alarma se hacen solo en el tablero, con el pulsador. Desde la web no se puede silenciar ni apagar la alarma.</p></details>
+  <details><summary>¿Por qué hay huecos en el gráfico?</summary>
+    <p>Son períodos en que el tablero estuvo apagado o no pudo medir. Nunca se rellenan con valores inventados. En «Huecos y registros con problemas» se ve la causa.</p></details>
+  <details><summary>¿Qué es «fecha y hora pendientes de verificar»?</summary>
+    <p>Después de un apagado total, el tablero no está seguro de la hora hasta que se sincroniza o un administrador la ajusta. Esos registros quedan marcados.</p></details>
+  <details><summary>¿Puedo borrar o corregir datos?</summary>
+    <p>No. El histórico no se puede modificar ni borrar desde la web, para que los registros sean confiables. Solo se cambian los ajustes, y cada cambio queda registrado.</p></details>
+  <details><summary>Olvidé mi contraseña</summary>
+    <p>Pida una contraseña temporal al administrador. El administrador recupera la suya en el tablero, con el PIN.</p></details>
+  <details><summary>¿Desde internet se puede cambiar algo del tablero?</summary>
+    <p>No. Por internet solo se mira y se descarga. Los límites, la hora y el WiFi se cambian en la planta, y los límites de alarma además se confirman con el PIN en el tablero.</p></details>
+  <details><summary>La página dice «Sin conexión con el tablero»</summary>
+    <p>Revise que su celular o computadora esté en la red correcta. La alarma del tablero sigue funcionando aunque la página no se conecte.</p></details>
+  <p class="mute" id="version"></p>
+</section>
+
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"><h2 id="dlgT"></h2><div id="dlgB"></div><div class="err" id="dlgErr"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button value="no" id="dlgNo">Cancelar</button><button value="si" class="main" id="dlgSi">Confirmar</button></div></form></dialog>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+/*
+ * historico.js: visor del histórico de presión PRES-ESP32.
+ * Lo usan dos páginas:
+ *   - historial.html (visor suelto): abre archivos CSV del pendrive.
+ *   - index.html (página del tablero o de la nube): pide los datos a la API.
+ * Sin librerías externas. Compatible con navegadores de 2019 en adelante (sin ?. ni ??).
+ *
+ *   Historico.crear(elemento, {
+ *     archivos: true,                    // mostrar «Abrir archivos» y «Probar con datos de ejemplo»
+ *     cargar: function(desde, hasta){},  // modo API: devuelve Promise<{med: textoCSV, ev: textoCSV}>
+ *     descargar: function(tipo, desde, hasta){}, // si existe, muestra «Descargar» (perfil Descarga o Admin)
+ *     limites: function(){return {alarma, preaviso}}, // límites actuales del tablero (si el CSV no los trae)
+ *     aviso: function(texto){}           // para mostrar errores de red
+ *   })
+ *
+ * Reglas: nunca se rellenan huecos, un registro dañado o sin mediciones válidas no entra en
+ * gráficos ni cálculos, los datos de demostración nunca se mezclan con datos reales.
+ */
+(function(global){
+'use strict';
+
+var MIN=60000,H=3600000,D=86400000,MAX_BYTES=60*1024*1024;
+var EVN={ALARMA:'Alarma por baja presión',NORMALIZA:'Presión restablecida',FALLA_SENSOR:'Falla del sensor',FALLA_COM:'Falla de comunicación interna',
+  SILENCIO:'Alarma silenciada',PRUEBA:'Prueba de alarma',CORTE_RED:'Corte de energía',RED_OK:'Energía restablecida',BATERIA_BAJA:'Batería baja',
+  REINICIO:'Reinicio del equipo',CONFIG:'Cambio de configuración',HORA_AJUSTADA:'Ajuste de fecha y hora',SD_ERROR:'No se están guardando los datos',
+  DESCARGA:'Descarga de datos',SESION:'Ingreso a la web',BLOQUEO:'Usuario bloqueado por intentos',ACCESO_DENEGADO:'Acceso rechazado',
+  REGISTRO_PERDIDO:'Mediciones perdidas',USUARIO:'Cambio de usuarios',CLAVE:'Cambio de contraseña',WIFI:'Cambio de WiFi'};
+var EV_BAD=/^(ALARMA|FALLA|SD_ERROR|CORTE_RED|BATERIA|REGISTRO_PERDIDO|BLOQUEO)/,EV_OK=/^(NORMALIZA|RED_OK)/;
+var HM='fecha_hora;seq;intervalo_s;p_min_bar;p_max_bar;p_prom_bar;p_ultima_bar;i_prom_mA;muestras;validas;s_bajo_umbral;s_alarma;umbral_bar;preaviso_bar;estado;t_int_C;hr_int;red;bateria;crc32';
+var HE='fecha_hora;seq;tipo;detalle;valor;usuario;crc32';
+
+/* ---------- utilidades comunes ---------- */
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function nf(v,d){if(d==null)d=2;return isFinite(v)&&v!==null?Number(v).toLocaleString('es-PY',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'}
+function last(a){return a.length?a[a.length-1]:undefined}
+function p2(n){return(n<10?'0':'')+n}
+function num(s){s=(s==null?'':String(s)).trim();return s===''?NaN:parseFloat(s.replace(',','.'))}
+function int(s){s=(s==null?'':String(s)).trim();return s===''?NaN:parseInt(s,10)}
+function fdur(ms){var s=Math.round(ms/1000);if(s<60)return s+' s';var m=Math.round(s/60);if(m<60)return m+' min';var h=Math.floor(m/60),r=m%60;if(h<48)return h+' h'+(r?' '+r+' min':'');var d=Math.floor(h/24);return d+' d '+(h%24)+' h'}
+var CT=new Uint32Array(256);
+(function(){for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CT[n]=c>>>0}})();
+var enc=new TextEncoder();
+function crc32(str){var c=0xFFFFFFFF,b=enc.encode(str);for(var i=0;i<b.length;i++)c=CT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function hex(n){return('0000000'+n.toString(16).toUpperCase()).slice(-8)}
+var TRE=/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?\s*(?:([+-])(\d\d):?(\d\d)?|Z)?$/;
+function ptime(s){
+  s=String(s).trim();var m=TRE.exec(s);if(!m)return null;
+  var off=-180;
+  if(m[7])off=(m[7]==='-'?-1:1)*(+m[8]*60+(+m[9]||0));else if(/Z$/.test(s))off=0;
+  return{t:Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0))-off*MIN,off:off};
+}
+function evName(t){return EVN[t]||t}
+
+/* Fila CSV con CRC, para la demostración (la usa también demo.js) */
+function filaCSV(campos){var b=campos.join(';');return b+';'+hex(crc32(b))}
+function sello(t,offMin){var d=new Date(t+offMin*MIN),o=Math.abs(offMin);return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate())+' '+p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())+':'+p2(d.getUTCSeconds())+(offMin<0?'-':'+')+p2(o/60|0)+(o%60?':'+p2(o%60):'')}
+
+/* ---------- marcado del visor ---------- */
+var HTML=''+
+'<div data-k="demoBar" class="h-demo" hidden>DEMOSTRACIÓN: datos inventados, no son mediciones reales. Al abrir archivos reales, la demostración se cierra.</div>'+
+'<label data-k="drop" class="h-drop" hidden>'+
+'  <span><b>Arrastre aquí los archivos CSV</b><br><span class="mute">o toque «Abrir archivos»; puede abrir varios días y meses a la vez</span></span>'+
+'  <span class="row"><button type="button" class="main" data-k="pick">Abrir archivos</button><button type="button" data-k="demo">Probar con datos de ejemplo</button><button type="button" data-k="clear">Cerrar archivos</button></span>'+
+'  <input type="file" data-k="file" multiple accept=".csv,.txt,text/csv" hidden>'+
+'</label>'+
+'<div data-k="files" class="mute"></div>'+
+'<div data-k="msg" class="h-msg" role="status"></div>'+
+'<div class="row h-ctrl">'+
+'  <div class="row" data-k="presets"><button type="button" data-h="24">24 h</button><button type="button" data-h="168">7 días</button><button type="button" data-h="720">30 días</button><button type="button" data-h="0" data-k="todo">Todo</button></div>'+
+'  <label class="f">Desde<input type="datetime-local" data-k="desde"></label>'+
+'  <label class="f">Hasta<input type="datetime-local" data-k="hasta"></label>'+
+'  <button type="button" data-k="ver" hidden>Ver</button>'+
+'  <label class="f" data-k="limBox"><span>Límite de alarma (bar)</span><input type="number" data-k="umbral" step="0.05" min="0" inputmode="decimal" style="width:9em"></label>'+
+'  <label class="f" data-k="preBox"><span>Preaviso (bar)</span><input type="number" data-k="preaviso" step="0.05" min="0" inputmode="decimal" style="width:8em"></label>'+
+'</div>'+
+'<p class="mute" data-k="umbralNote"></p>'+
+'<h2 data-k="finding">Sin datos</h2>'+
+'<p class="mute" data-k="sub"></p>'+
+'<div class="h-kpi" data-k="kpi"></div>'+
+'<div class="h-wrap">'+
+'  <div class="h-empty" data-k="empty">Sin datos para mostrar.</div>'+
+'  <div data-k="chart" hidden><svg class="h-svg" data-k="svg" aria-label="Gráfico de presión en el tiempo"></svg></div>'+
+'  <div class="h-tip" data-k="tip"></div>'+
+'</div>'+
+'<div class="h-legend" data-k="legend" hidden>'+
+'  <span><i style="background:var(--blue);height:3px"></i>Presión promedio del intervalo</span>'+
+'  <span><i style="background:var(--band)"></i>Mínimo a máximo</span>'+
+'  <span><i style="border-top:2px solid var(--red);height:0"></i>Límite de alarma</span>'+
+'  <span><i style="border-top:2px dashed var(--amber);height:0"></i>Preaviso</span>'+
+'  <span><i style="background:repeating-linear-gradient(135deg,var(--line) 0 3px,transparent 3px 7px)"></i>Sin datos</span>'+
+'  <span>Arrastre sobre el gráfico para ampliar · doble toque o «Todo» para ver todo · toque un punto para ver sus valores</span>'+
+'</div>'+
+'<div class="h-cols">'+
+'  <section><h3>Eventos del período</h3>'+
+'    <div class="row" style="margin-bottom:8px"><select data-k="evtipo" aria-label="Tipo de evento"><option value="">Todos los tipos</option></select></div>'+
+'    <div class="h-box"><table class="stack" data-k="evt"><thead><tr><th>Fecha y hora</th><th>Evento</th><th>Detalle</th><th>Valor</th><th>Usuario</th></tr></thead><tbody></tbody></table></div>'+
+'    <p class="mute" data-k="evnote"></p><button type="button" data-k="evmore" hidden>Ver más eventos</button></section>'+
+'  <section><h3>Huecos y registros con problemas</h3>'+
+'    <div class="h-box"><table class="stack" data-k="gaps"><thead><tr><th>Desde</th><th>Hasta</th><th>Qué pasó</th></tr></thead><tbody></tbody></table></div>'+
+'    <p class="mute" data-k="gapnote"></p><button type="button" data-k="gapmore" hidden>Ver más</button></section>'+
+'</div>'+
+'<section data-k="expBox" hidden><h3>Exportar el rango elegido</h3>'+
+'  <p class="mute">Une los archivos abiertos en un solo CSV con el mismo formato del tablero (separador «;», coma decimal), solo con los registros del rango y sin cambiar ninguno.</p>'+
+'  <div class="row"><button type="button" data-k="copyM">Copiar mediciones</button><button type="button" data-k="copyE">Copiar eventos</button><button type="button" data-k="dlM" hidden>Descargar mediciones</button><button type="button" data-k="dlE" hidden>Descargar eventos</button><span data-k="copied" class="mute"></span></div>'+
+'</section>'+
+'<section data-k="ftabBox" hidden><h3>Archivos abiertos</h3>'+
+'  <div class="scroll"><table data-k="ftab"><thead><tr><th>Archivo</th><th>Tipo</th><th>Registros</th><th>Dañados</th><th>Desde</th><th>Hasta</th></tr></thead><tbody></tbody></table></div></section>';
+
+/* ---------- visor ---------- */
+function crear(root,op){
+  op=op||{};
+  root.innerHTML=HTML;
+  var K={};Array.prototype.forEach.call(root.querySelectorAll('[data-k]'),function(e){K[e.getAttribute('data-k')]=e});
+  var api=typeof op.cargar==='function';
+  var S={files:[],rows:[],events:[],bad:[],conflicts:0,off:-180,step:10*MIN,x0:0,x1:0,min:NaN,max:NaN,demo:false,gaps:[],hasSB:false,hasUm:false,evShow:300,gapShow:300,pide:0};
+
+  function parts(t){var d=new Date(t+S.off*MIN);return{y:d.getUTCFullYear(),mo:d.getUTCMonth()+1,d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes()}}
+  function fdt(t){var p=parts(t);return p2(p.d)+'/'+p2(p.mo)+'/'+p.y+' '+p2(p.h)+':'+p2(p.mi)}
+  function fday(t){var p=parts(t);return p2(p.d)+'/'+p2(p.mo)}
+  function fhm(t){var p=parts(t);return p2(p.h)+':'+p2(p.mi)}
+  function toInput(t){var p=parts(t);return p.y+'-'+p2(p.mo)+'-'+p2(p.d)+'T'+p2(p.h)+':'+p2(p.mi)}
+  function fromInput(v){var m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v);return m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])-S.off*MIN:NaN}
+  function msg(t){K.msg.textContent=t||''}
+
+  /* lectura de un CSV */
+  function parseFile(name,text){
+    text=text.replace(/^\uFEFF/,'');
+    var lines=text.split(/\r?\n/),hi=-1,i;
+    for(i=0;i<lines.length;i++)if(lines[i].trim()){hi=i;break}
+    if(hi<0)return{name:name,kind:'vacío',n:0,bad:0,empty:true};
+    var cols=lines[hi].split(';').map(function(c){return c.trim().toLowerCase()});
+    function ix(k){return cols.indexOf(k)}
+    var kind=ix('p_prom_bar')>=0?'mediciones':ix('tipo')>=0?'eventos':null;
+    if(!kind)return{name:name,err:'No es un CSV del tablero (falta el encabezado de mediciones o de eventos)'};
+    if(ix('crc32')<0)return{name:name,err:'Falta la columna crc32: no se puede comprobar la integridad'};
+    if(kind==='mediciones'){if(ix('s_bajo_umbral')>=0)S.hasSB=true;if(ix('umbral_bar')>=0)S.hasUm=true}
+    var info={name:name,kind:kind,n:0,bad:0,t0:Infinity,t1:-Infinity,header:lines[hi].trim()},ci=ix('crc32');
+    for(i=hi+1;i<lines.length;i++){
+      var line=lines[i].replace(/\s+$/,'');if(!line)continue;
+      var f=line.split(';'),tt=ptime(f[0]||''),why='';
+      if(f.length!==cols.length)why='registro incompleto';
+      else if(!tt)why='fecha ilegible';
+      else{
+        var c=(f[ci]||'').trim();
+        if(!/^[0-9A-Fa-f]{8}$/.test(c))why='sin código de integridad';
+        else if(ci!==cols.length-1)why='formato no reconocido';
+        else if(parseInt(c,16)!==crc32(line.slice(0,line.lastIndexOf(';'))))why='registro dañado (CRC no coincide)';
+      }
+      if(why){info.bad++;S.bad.push({t:tt?tt.t:NaN,file:name,line:i+1,why:why});continue}
+      info.n++;info.t0=Math.min(info.t0,tt.t);info.t1=Math.max(info.t1,tt.t);
+      var g=(function(f){return function(k){var j=ix(k);return j>=0?f[j]:''}})(f);
+      var hnv=/hora_no_valida|sin_confirmar/i.test(line);
+      if(kind==='mediciones'){
+        S.rows.push({t:tt.t,off:tt.off,seq:int(g('seq')),intv:int(g('intervalo_s'))*1000,pmin:num(g('p_min_bar')),pmax:num(g('p_max_bar')),pprom:num(g('p_prom_bar')),plast:num(g('p_ultima_bar')),
+          i:num(g('i_prom_ma')),n:int(g('muestras')),val:int(g('validas')),sb:int(g('s_bajo_umbral')),sa:int(g('s_alarma')),um:num(g('umbral_bar')),pv:num(g('preaviso_bar')),
+          est:g('estado').trim(),red:g('red').trim(),bat:g('bateria').trim(),hnv:hnv,raw:line,file:name});
+      }else{
+        S.events.push({t:tt.t,off:tt.off,seq:int(g('seq')),tipo:g('tipo').trim().toUpperCase(),det:g('detalle').trim(),val:g('valor').trim(),usr:g('usuario').trim(),hnv:hnv,raw:line,file:name});
+      }
+    }
+    return info;
+  }
+  function uniq(a,isEv){
+    var m=new Map();
+    a.forEach(function(r){
+      var key=r.t+'|'+r.seq+(isEv?'|'+r.tipo:''),prev=m.get(key);
+      if(prev&&prev.raw!==r.raw){S.conflicts++;S.bad.push({t:r.t,file:r.file,line:'',why:'dos archivos traen el mismo registro con datos distintos ('+prev.file+' y '+r.file+'); se conserva el primero'});return}
+      if(!prev)m.set(key,r);
+    });
+    return Array.from(m.values()).sort(function(a,b){return a.t-b.t||a.seq-b.seq});
+  }
+  function rebuild(keep){
+    S.conflicts=0;S.rows=uniq(S.rows,false);S.events=uniq(S.events,true);
+    S.bad.sort(function(a,b){return(a.t||0)-(b.t||0)});
+    var R=S.rows,i;
+    if(R.length)S.off=last(R).off;else if(S.events.length)S.off=last(S.events).off;
+    var ds=[];for(i=1;i<R.length;i++){var d=R[i].t-R[i-1].t;if(d>0)ds.push(d)}
+    ds.sort(function(a,b){return a-b});S.step=ds.length?ds[ds.length>>1]:10*MIN;
+    S.gaps=[];
+    for(i=0;i<R.length;i++){
+      var r=R[i];r.noval=r.val===0;r.brk=false;if(!(r.intv>0))r.intv=0;
+      if(!i)continue;
+      var a=R[i-1],dt=r.t-a.t,ds2=r.seq-a.seq,ref=r.intv||S.step;
+      var timeGap=dt>ref*1.5,seqGap=isFinite(ds2)&&ds2!==1;
+      if(timeGap||seqGap){
+        r.brk=timeGap;var why=[];
+        if(timeGap)why.push('Sin datos durante '+fdur(dt-ref));
+        if(seqGap)why.push(ds2>1?(ds2===2?'Falta 1 registro':'Faltan '+(ds2-1)+' registros')+' según la numeración':'Numeración reiniciada o repetida');
+        S.gaps.push({a:a.t,b:r.t,why:why.join('. '),time:timeGap});
+      }
+    }
+    var tps=Array.from(new Set(S.events.map(function(e){return e.tipo}))).sort(),sel=K.evtipo.value;
+    K.evtipo.innerHTML='<option value="">Todos los tipos</option>'+tps.map(function(t){return'<option value="'+esc(t)+'"'+(t===sel?' selected':'')+'>'+esc(evName(t))+'</option>'}).join('');
+    if(!keep){
+      var a0=Math.min(R.length?R[0].t:Infinity,S.events.length?S.events[0].t:Infinity),a1=Math.max(R.length?last(R).t:-Infinity,S.events.length?last(S.events).t:-Infinity);
+      S.min=isFinite(a0)?a0:NaN;S.max=isFinite(a1)?a1:NaN;
+    }
+    var fixed=S.hasUm||(api&&op.limites);
+    K.umbral.disabled=K.preaviso.disabled=!!fixed;
+    if(S.hasUm&&R.length){var lr=last(R);K.umbral.value=isFinite(lr.um)?lr.um:'';K.preaviso.value=isFinite(lr.pv)?lr.pv:''}
+    else if(api&&op.limites){var L=op.limites()||{};K.umbral.value=isFinite(L.alarma)?L.alarma:'';K.preaviso.value=isFinite(L.preaviso)?L.preaviso:''}
+    K.umbralNote.textContent=S.hasUm?'Límite y preaviso tomados del registro: se dibujan tal como estaban configurados en cada momento.':
+      (api&&op.limites&&R.length)?'El registro no trae los límites de cada momento: se dibujan los límites configurados hoy.':
+      (R.length?'Este registro no trae el límite configurado. El valor que escriba arriba se usa solo para el gráfico y el resumen; no cambia nada en el tablero.':'');
+    if(S.conflicts)msg(S.conflicts+' registros repetidos con datos distintos entre archivos; ver «Huecos y registros con problemas».');
+    if(keep)render();else setRange(S.min,S.max);
+  }
+  function reset(quiet){S.files=[];S.rows=[];S.events=[];S.bad=[];S.gaps=[];S.min=S.max=NaN;S.demo=false;S.hasSB=false;S.hasUm=false;
+    msg('');K.copied.textContent='';if(!quiet)rebuild()}
+
+  function loadFiles(list){
+    msg('');
+    var total=list.reduce(function(s,f){return s+f.size},0);
+    if(total>MAX_BYTES){msg('Son demasiados datos para abrir de una vez ('+Math.round(total/1048576)+' MB). Abra hasta '+(MAX_BYTES/1048576)+' MB, por ejemplo un año de a meses.');return}
+    if(S.demo)reset(true);
+    var errs=[];
+    Promise.all(list.map(function(f){return f.text().then(function(t){return{f:f,t:t}})})).then(function(arr){
+      arr.forEach(function(x){
+        if(S.files.some(function(o){return o.name===x.f.name&&o.size===x.f.size})){errs.push(x.f.name+': ya estaba abierto');return}
+        var info=parseFile(x.f.name,x.t);info.size=x.f.size;
+        if(info.err)errs.push(x.f.name+': '+info.err);else S.files.push(info);
+      });
+      rebuild();
+      if(errs.length)msg(errs.join(' · '));
+    });
+  }
+
+  /* modo API: se piden los datos de cada rango al servidor */
+  function pedir(a,b){
+    var id=++S.pide;
+    msg('Cargando datos del '+fdt(a)+' al '+fdt(b)+'…');
+    op.cargar(a,b).then(function(r){
+      if(id!==S.pide)return; // llegó una respuesta vieja
+      S.rows=[];S.events=[];S.bad=[];S.files=[];S.hasSB=false;S.hasUm=false;
+      if(r.med)parseFile('mediciones',r.med);
+      if(r.ev)parseFile('eventos',r.ev);
+      S.x0=a;S.x1=b;msg('');rebuild(true);
+    },function(e){if(id===S.pide)msg('No se pudieron traer los datos: '+(e&&e.message||e)+'. Vuelva a intentar.')});
+  }
+
+  /* rango */
+  function setRange(a,b){
+    if(!isFinite(a)||!isFinite(b)){render();return}
+    if(b-a<S.step)b=a+S.step;
+    S.evShow=300;S.gapShow=300;
+    K.desde.value=toInput(a);K.hasta.value=toInput(b);
+    if(api){pedir(a,b);return}
+    S.x0=a;S.x1=b;render();
+  }
+  function ahora(){return op.ahora?op.ahora():Date.now()}
+  K.presets.addEventListener('click',function(e){
+    var h=e.target.getAttribute('data-h');if(h==null)return;
+    if(api){var b=ahora();if(+h)setRange(b-h*H,b);else if(op.inicio)setRange(op.inicio(),b);else setRange(b-365*D,b);return}
+    if(!isFinite(S.max))return;
+    setRange(+h?Math.max(S.min,S.max-h*H):S.min,S.max);
+  });
+  function fromInputs(){var a=fromInput(K.desde.value),b=fromInput(K.hasta.value);if(isFinite(a)&&isFinite(b)&&b>a)setRange(a,b);else msg('Revise las fechas: «Hasta» debe ser posterior a «Desde».')}
+  if(api){K.ver.hidden=false;K.ver.addEventListener('click',fromInputs)}
+  else['desde','hasta'].forEach(function(k){K[k].addEventListener('change',fromInputs)});
+  function saveCfg(){try{localStorage.setItem('pres_cfg',JSON.stringify({u:K.umbral.value,p:K.preaviso.value}))}catch(e){}}
+  try{var cfg=JSON.parse(localStorage.getItem('pres_cfg')||'{}');if(cfg.u)K.umbral.value=cfg.u;if(cfg.p)K.preaviso.value=cfg.p}catch(e){}
+  ['umbral','preaviso'].forEach(function(k){K[k].addEventListener('input',function(){saveCfg();render()})});
+
+  /* cálculo */
+  function inRange(){var R=S.rows,lo=0,hi=R.length;while(lo<hi){var m=(lo+hi)>>1;if(R[m].t<S.x0)lo=m+1;else hi=m}
+    var e=lo;while(e<R.length&&R[e].t<=S.x1)e++;return R.slice(lo,e)}
+  function usable(r){return isFinite(r.pprom)&&!r.noval}
+  function rowLim(r){
+    if(S.hasUm)return{u:r.um,p:r.pv};
+    var u=parseFloat(K.umbral.value),p=parseFloat(K.preaviso.value);return{u:isFinite(u)?u:NaN,p:isFinite(p)?p:NaN};
+  }
+  function render(){
+    var has=S.rows.length||S.events.length;
+    K.empty.hidden=!!S.rows.length;K.chart.hidden=!S.rows.length;K.legend.hidden=!S.rows.length;
+    K.demoBar.hidden=!S.demo;K.expBox.hidden=api||!has;K.ftabBox.hidden=api||!S.files.length;
+    K.empty.textContent=api?'No hay mediciones en este rango.':'Abra archivos CSV o toque «Probar con datos de ejemplo».';
+    renderFiles();
+    if(!has){K.finding.textContent=api?'No hay datos en este rango':'Sin datos abiertos';K.sub.textContent=isFinite(S.x0)&&api?'Del '+fdt(S.x0)+' al '+fdt(S.x1):'';K.kpi.innerHTML='';renderEvents();renderGaps();return}
+    var all=inRange(),R=all.filter(usable),novalN=all.length-R.length;
+    var E=S.events.filter(function(e){return e.t>=S.x0&&e.t<=S.x1});
+    var mn=Infinity,mnT=0,mx=-Infinity,mxT=0,sw=0,sp=0,touch=0,sb=0,sbN=0,hnv=0,cover=0;
+    R.forEach(function(r){
+      var lo=isFinite(r.pmin)?r.pmin:r.pprom,hi=isFinite(r.pmax)?r.pmax:r.pprom;
+      if(lo<mn){mn=lo;mnT=r.t}if(hi>mx){mx=hi;mxT=r.t}
+      var w=r.val>0?r.val:1;sw+=w;sp+=r.pprom*w;
+      var L=rowLim(r);if(isFinite(L.u)&&lo<L.u)touch++;
+      if(isFinite(r.sb)){sb+=r.sb;sbN++}
+      if(r.hnv)hnv++;
+      cover+=(r.intv||S.step)*(r.n>0&&isFinite(r.val)?r.val/r.n:1);
+    });
+    var avg=sw?sp/sw:NaN,nAl=E.filter(function(e){return e.tipo==='ALARMA'}).length;
+    var span=Math.max(S.x1-S.x0,S.step),cov=Math.min(100,cover/span*100);
+    var gapsIn=S.gaps.filter(function(g){return g.time&&g.b>=S.x0&&g.a<=S.x1});
+    var badIn=S.bad.filter(function(b){return!isFinite(b.t)||(b.t>=S.x0&&b.t<=S.x1)});
+    var fails=E.filter(function(e){return EV_BAD.test(e.tipo)&&e.tipo!=='ALARMA'}).length;
+    var anyLim=R.some(function(r){return isFinite(rowLim(r).u)});
+    var f=R.length?'Presión entre '+nf(mn)+' y '+nf(mx)+' bar, promedio '+nf(avg)+' bar':'No hay mediciones válidas en este rango';
+    if(S.events.length||api)f+=nAl?'; '+nAl+(nAl>1?' alarmas':' alarma')+' por baja presión':'; sin alarmas';
+    K.finding.textContent=f;
+    K.sub.textContent='Del '+fdt(S.x0)+' al '+fdt(S.x1)+' (hora del tablero, UTC'+(S.off<=0?'−':'+')+p2(Math.abs(S.off)/60|0)+') · '+R.length.toLocaleString('es-PY')+' registros válidos';
+    var below;
+    if(S.hasSB&&sbN)below=['Tiempo bajo el límite',fdur(sb*1000),'medido segundo a segundo por el tablero',sb>0];
+    else if(anyLim)below=['Intervalos bajo el límite',String(touch),'el mínimo bajó del límite; este registro no trae el tiempo exacto',touch>0];
+    else below=['Bajo el límite','—','escriba el límite de alarma arriba',false];
+    var k=[
+      ['Mínima',nf(mn)+' bar',R.length?fdt(mnT):''],
+      ['Máxima',nf(mx)+' bar',R.length?fdt(mxT):''],
+      ['Promedio',nf(avg)+' bar','ponderado por mediciones válidas'],
+      below,
+      ['Alarmas',(S.events.length||api)?String(nAl):'—',(S.events.length||api)?fails+(fails===1?' falla o corte registrado':' fallas y cortes registrados'):'abra el CSV de eventos',nAl>0],
+      ['Datos registrados',nf(cov,1)+' %',gapsIn.length+(gapsIn.length===1?' hueco':' huecos')+' sin datos'+(novalN?' · '+novalN+' sin mediciones válidas':''),cov<99],
+      ['Registros dañados',String(badIn.length),(badIn.length?'no se usan en el gráfico':'todos íntegros')+(hnv?' · '+hnv+' con fecha y hora pendientes de verificar':''),badIn.length>0]
+    ];
+    K.kpi.innerHTML=k.map(function(x){return'<div class="'+(x[3]?'bad':'')+'"><span>'+x[0]+'</span><b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></div>'}).join('');
+    draw();renderEvents();renderGaps();
+  }
+
+  /* gráfico */
+  var svg=K.svg,tip=K.tip,M={l:46,r:14,t:26,b:30},G=null;
+  function niceStep(range,n){var r=range/n,p=Math.pow(10,Math.floor(Math.log(r)/Math.LN10)),m=r/p;return(m<1.5?1:m<3?2:m<7?5:10)*p}
+  var TSTEPS=[MIN,5*MIN,10*MIN,15*MIN,30*MIN,H,2*H,3*H,6*H,12*H,D,2*D,7*D,14*D,30*D,91*D];
+  function limPath(R,X,Y,key,lo,hi){
+    var d='',prev=NaN;
+    R.forEach(function(r){var v=rowLim(r)[key];
+      if(!isFinite(v)||v<lo||v>hi){prev=NaN;return}
+      var x=X(r.t).toFixed(1),y=Y(v).toFixed(1);
+      if(!isFinite(prev)||r.brk)d+='M'+x+','+y;else if(v!==prev)d+='L'+x+','+Y(prev).toFixed(1)+'L'+x+','+y;else d+='L'+x+','+y;
+      prev=v;});
+    return d;
+  }
+  function draw(){
+    if(K.chart.hidden)return;
+    var W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;
+    var R=inRange().filter(usable),lo=Infinity,hi=-Infinity;
+    R.forEach(function(r){lo=Math.min(lo,isFinite(r.pmin)?r.pmin:r.pprom);hi=Math.max(hi,isFinite(r.pmax)?r.pmax:r.pprom);
+      var L=rowLim(r);[L.u,L.p].forEach(function(v){if(isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}})});
+    if(!isFinite(lo)){lo=0;hi=10}
+    if(hi-lo<0.2){lo-=0.1;hi+=0.1}
+    var ys=niceStep(hi-lo,5);lo=Math.floor(lo/ys)*ys;hi=Math.ceil(hi/ys)*ys;
+    var pw=W-M.l-M.r,ph=Hh-M.t-M.b;
+    function X(t){return M.l+(t-S.x0)/(S.x1-S.x0)*pw}
+    function Y(v){return M.t+(hi-v)/(hi-lo)*ph}
+    G={X:X,Y:Y,R:R,pw:pw,ph:ph,W:W,Hh:Hh,inv:function(x){return S.x0+(x-M.l)/pw*(S.x1-S.x0)}};
+    var s='',v,y,x,i;
+    for(v=lo;v<=hi+ys/2;v+=ys){y=Y(v).toFixed(1);s+='<line x1="'+M.l+'" x2="'+(W-M.r)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(M.l-8)+'" y="'+(+y+4)+'" text-anchor="end">'+nf(v,ys<0.1?2:ys<1?1:0)+'</text>'}
+    s+='<text x="'+(M.l-8)+'" y="'+(M.t-10)+'" text-anchor="end">bar</text>';
+    var span=S.x1-S.x0,maxT=Math.max(2,Math.floor(pw/90)),st=91*D;
+    for(i=0;i<TSTEPS.length;i++)if(span/TSTEPS[i]<=maxT){st=TSTEPS[i];break}
+    var offms=S.off*MIN,t=Math.ceil((S.x0+offms)/st)*st-offms,first=true;
+    if(st>=D)t=Math.ceil((S.x0+offms)/D)*D-offms;
+    for(;t<=S.x1;t+=st){
+      x=X(t);var lab=st>=D?fday(t):(fhm(t)==='00:00'&&!first?fday(t):fhm(t));first=false;
+      s+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+(Hh-M.b)+'" y2="'+(Hh-M.b+5)+'" stroke="var(--mute)"/><text x="'+x.toFixed(1)+'" y="'+(Hh-M.b+19)+'" text-anchor="middle">'+lab+'</text>';
+    }
+    s+='<line x1="'+M.l+'" x2="'+(W-M.r)+'" y1="'+(Hh-M.b)+'" y2="'+(Hh-M.b)+'" stroke="var(--mute)"/>';
+    var uid='h'+Math.random().toString(36).slice(2,7);
+    s+='<defs><pattern id="'+uid+'p" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="7" fill="var(--line)"/></pattern><clipPath id="'+uid+'c"><rect x="'+M.l+'" y="'+(M.t-4)+'" width="'+pw+'" height="'+(ph+8)+'"/></clipPath></defs><g clip-path="url(#'+uid+'c)">';
+    S.gaps.forEach(function(g){if(!g.time||g.b<S.x0||g.a>S.x1)return;var a=X(g.a),b=X(g.b);
+      s+='<rect x="'+a.toFixed(1)+'" y="'+M.t+'" width="'+Math.max(1,b-a).toFixed(1)+'" height="'+ph+'" fill="url(#'+uid+'p)" opacity=".8"/>';
+      if(b-a>60)s+='<text x="'+((a+b)/2).toFixed(1)+'" y="'+(M.t+16)+'" text-anchor="middle">sin datos</text>'});
+    inRange().forEach(function(r){if(!r.noval)return;var a=X(r.t-(r.intv||S.step)),b=X(r.t);s+='<rect x="'+a.toFixed(1)+'" y="'+M.t+'" width="'+Math.max(2,b-a).toFixed(1)+'" height="'+ph+'" fill="url(#'+uid+'p)"/>'});
+    var pts=[],kk=Math.max(1,Math.ceil(R.length/pw));
+    for(i=0;i<R.length;){
+      var j=i,a={t:0,mn:Infinity,mx:-Infinity,s:0,n:0,brk:R[i].brk||(i>0&&R[i-1].noval)};
+      while(j<R.length&&j-i<kk&&(j===i||!R[j].brk)){var r=R[j];a.t+=r.t;a.mn=Math.min(a.mn,isFinite(r.pmin)?r.pmin:r.pprom);a.mx=Math.max(a.mx,isFinite(r.pmax)?r.pmax:r.pprom);a.s+=r.pprom;a.n++;j++}
+      a.t/=a.n;a.p=a.s/a.n;pts.push(a);i=j;
+    }
+    var segs=[],cur=[];
+    pts.forEach(function(p){if(p.brk&&cur.length){segs.push(cur);cur=[]}cur.push(p)});if(cur.length)segs.push(cur);
+    segs.forEach(function(sg){
+      if(sg.length===1){var p=sg[0];s+='<line x1="'+X(p.t)+'" x2="'+X(p.t)+'" y1="'+Y(p.mx)+'" y2="'+Y(p.mn)+'" stroke="var(--band)" stroke-width="6"/><circle cx="'+X(p.t)+'" cy="'+Y(p.p)+'" r="3" fill="var(--blue)"/>';return}
+      var up=sg.map(function(p){return X(p.t).toFixed(1)+','+Y(p.mx).toFixed(1)}),dn=sg.map(function(p){return X(p.t).toFixed(1)+','+Y(p.mn).toFixed(1)}).reverse();
+      s+='<path d="M'+up.join('L')+'L'+dn.join('L')+'Z" fill="var(--band)"/>';
+      s+='<path d="M'+sg.map(function(p){return X(p.t).toFixed(1)+','+Y(p.p).toFixed(1)}).join('L')+'" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round"/>';
+    });
+    var dp=limPath(R,X,Y,'p',lo,hi),du=limPath(R,X,Y,'u',lo,hi);
+    if(dp)s+='<path d="'+dp+'" fill="none" stroke="var(--amber)" stroke-width="2" stroke-dasharray="6 5"/>';
+    if(du)s+='<path d="'+du+'" fill="none" stroke="var(--red)" stroke-width="2"/>';
+    s+='</g>';
+    var lr=R.length?rowLim(last(R)):{u:NaN,p:NaN};
+    if(isFinite(lr.p)&&lr.p>=lo&&lr.p<=hi)s+='<text x="'+(W-M.r-4)+'" y="'+(Y(lr.p)-6)+'" text-anchor="end" style="fill:var(--amber)">Preaviso '+nf(lr.p)+' bar</text>';
+    if(isFinite(lr.u)&&lr.u>=lo&&lr.u<=hi)s+='<text x="'+(W-M.r-4)+'" y="'+(Y(lr.u)+16)+'" text-anchor="end" style="fill:var(--red)">Límite de alarma '+nf(lr.u)+' bar</text>';
+    S.events.forEach(function(e){if(e.t<S.x0||e.t>S.x1)return;var x=X(e.t).toFixed(1);
+      s+=EV_BAD.test(e.tipo)?'<path d="M'+(x-5)+','+(M.t-14)+'L'+(+x+5)+','+(M.t-14)+'L'+x+','+(M.t-5)+'Z" fill="var(--red)"/>':'<line x1="'+x+'" x2="'+x+'" y1="'+(M.t-14)+'" y2="'+(M.t-5)+'" stroke="var(--mute)" stroke-width="2"/>'});
+    s+='<g data-hov=""></g><rect data-sel="" y="'+M.t+'" height="'+ph+'" fill="var(--blue)" opacity=".12" width="0"/>';
+    svg.innerHTML=s;
+  }
+  if(global.ResizeObserver){var ro=new ResizeObserver(function(){draw()});ro.observe(svg)}else global.addEventListener('resize',draw);
+
+  function nearest(t){var R=G.R;if(!R.length)return null;var lo=0,hi=R.length-1;while(lo<hi){var m=(lo+hi)>>1;if(R[m].t<t)lo=m+1;else hi=m}
+    if(lo>0&&Math.abs(R[lo-1].t-t)<Math.abs(R[lo].t-t))lo--;return R[lo]}
+  var drag=null;
+  function px(e){var b=svg.getBoundingClientRect();return Math.min(Math.max(e.clientX-b.left,M.l),G.W-M.r)}
+  function hov(){return svg.querySelector('[data-hov]')}
+  svg.addEventListener('pointerdown',function(e){if(!G)return;drag={x0:px(e),id:e.pointerId}});
+  svg.addEventListener('pointermove',function(e){
+    if(!G)return;var x=px(e);
+    if(drag){var a=Math.min(drag.x0,x),b=Math.max(drag.x0,x),sel=svg.querySelector('[data-sel]');sel.setAttribute('x',a);sel.setAttribute('width',b-a);if(b-a>6){try{svg.setPointerCapture(drag.id)}catch(_){}tip.style.display='none';return}}
+    var t=G.inv(x),r=nearest(t),h=hov();
+    if(!r||Math.abs(r.t-t)>Math.max((r.intv||S.step)*1.5,(S.x1-S.x0)/G.pw*8)){h.innerHTML='';tip.style.display='none';return}
+    var cx=G.X(r.t);
+    h.innerHTML='<line x1="'+cx+'" x2="'+cx+'" y1="'+M.t+'" y2="'+(G.Hh-M.b)+'" stroke="var(--mute)" stroke-dasharray="3 3"/><circle cx="'+cx+'" cy="'+G.Y(r.pprom)+'" r="5" fill="var(--blue)" stroke="var(--bg)" stroke-width="2"/>';
+    var iv=r.intv||S.step,ev=S.events.filter(function(v){return v.t>r.t-iv&&v.t<=r.t}),L=rowLim(r);
+    tip.innerHTML='<b>'+fdt(r.t)+'</b>'+(r.hnv?'<br><span style="color:var(--amber)">Fecha y hora pendientes de verificar</span>':'')+
+      '<br>Promedio <b>'+nf(r.pprom)+' bar</b><br>Mínimo '+nf(r.pmin)+' · máximo '+nf(r.pmax)+' bar'+
+      (isFinite(r.sb)?'<br>Bajo el límite: '+fdur(r.sb*1000):'')+
+      (isFinite(L.u)?'<br>Límite de alarma '+nf(L.u)+' bar':'')+
+      '<br>Mediciones válidas '+(isFinite(r.val)?r.val:'—')+' de '+(isFinite(r.n)?r.n:'—')+
+      '<br>Alimentación '+(r.red==='1'?'normal':r.red==='0'?'<b>con batería</b>':esc(r.red||'—'))+' · batería '+esc(r.bat||'—')+
+      ev.map(function(v){return'<br><span style="color:'+(EV_BAD.test(v.tipo)?'var(--red)':'var(--mute)')+'">'+esc(evName(v.tipo))+'</span> '+esc(v.det)}).join('');
+    tip.style.display='block';
+    var tw=tip.offsetWidth;tip.style.left=Math.min(G.W-tw-4,Math.max(4,cx+(cx>G.W/2?-tw-14:14)))+'px';tip.style.top=(M.t+8)+'px';
+  });
+  function endDrag(e){if(!drag||!G)return;var x=px(e),a=Math.min(drag.x0,x),b=Math.max(drag.x0,x);drag=null;var sel=svg.querySelector('[data-sel]');if(sel)sel.setAttribute('width',0);
+    if(b-a>6){var t0=G.inv(a),t1=G.inv(b);if(t1-t0>=S.step){if(api){S.x0=t0;S.x1=t1;K.desde.value=toInput(t0);K.hasta.value=toInput(t1);render()}else setRange(t0,t1)}}}
+  svg.addEventListener('pointerup',endDrag);
+  svg.addEventListener('pointercancel',function(){drag=null});
+  svg.addEventListener('pointerleave',function(){if(!drag){tip.style.display='none';var h=hov();if(h)h.innerHTML=''}});
+  svg.addEventListener('dblclick',function(){if(api){K.todo.click();return}setRange(S.min,S.max)});
+
+  /* tablas */
+  function renderEvents(){
+    var E=S.events.filter(function(e){return e.t>=S.x0&&e.t<=S.x1}),ty=K.evtipo.value,L=ty?E.filter(function(e){return e.tipo===ty}):E;
+    L=L.slice().reverse();var n=L.length,shown=L.slice(0,S.evShow);
+    K.evt.tBodies[0].innerHTML=shown.map(function(e){var c=EV_BAD.test(e.tipo)?'r':EV_OK.test(e.tipo)?'g':'';
+      return'<tr><td>'+fdt(e.t)+(e.hnv?' *':'')+'</td><td><span class="tag '+c+'" title="'+esc(e.tipo)+'">'+esc(evName(e.tipo))+'</span></td><td>'+esc(e.det)+'</td><td>'+esc(e.val)+'</td><td>'+esc(e.usr||'—')+'</td></tr>'}).join('');
+    K.evmore.hidden=n<=S.evShow;
+    K.evnote.textContent=(!S.events.length&&!api)?'No se abrió ningún CSV de eventos.':n>S.evShow?'Se muestran '+S.evShow+' de '+n+', del más reciente al más antiguo.':n?(shown.some(function(e){return e.hnv})?'* fecha y hora pendientes de verificar':''):'No hay eventos en este rango.';
+  }
+  K.evtipo.addEventListener('change',function(){S.evShow=300;renderEvents()});
+  K.evmore.addEventListener('click',function(){S.evShow+=300;renderEvents()});
+  function renderGaps(){
+    var L=S.gaps.filter(function(g){return g.b>=S.x0&&g.a<=S.x1}).map(function(g){return{a:fdt(g.a),b:fdt(g.b),w:g.why,t:g.a}})
+      .concat(inRange().filter(function(r){return r.noval}).map(function(r){return{a:fdt(r.t-(r.intv||S.step)),b:fdt(r.t),w:'Intervalo sin mediciones válidas (falla del sensor o de comunicación)',t:r.t}}))
+      .concat(S.bad.filter(function(b){return!isFinite(b.t)||(b.t>=S.x0&&b.t<=S.x1)}).map(function(b){return{a:isFinite(b.t)?fdt(b.t):'—',b:'',w:b.why.charAt(0).toUpperCase()+b.why.slice(1)+(b.line?', '+b.file+' línea '+b.line:''),t:b.t||0}}))
+      .sort(function(x,y){return x.t-y.t});
+    K.gaps.tBodies[0].innerHTML=L.slice(0,S.gapShow).map(function(g){return'<tr><td>'+g.a+'</td><td>'+g.b+'</td><td>'+esc(g.w)+'</td></tr>'}).join('');
+    K.gapmore.hidden=L.length<=S.gapShow;
+    K.gapnote.textContent=S.rows.length?(L.length?(L.length>S.gapShow?'Se muestran '+S.gapShow+' de '+L.length+'.':''):'Sin huecos ni registros con problemas en este rango.'):'';
+  }
+  K.gapmore.addEventListener('click',function(){S.gapShow+=300;renderGaps()});
+  function renderFiles(){
+    if(api)return;
+    K.ftab.tBodies[0].innerHTML=S.files.map(function(f){return'<tr><td>'+esc(f.name)+'</td><td>'+f.kind+'</td><td>'+f.n.toLocaleString('es-PY')+'</td><td>'+(f.bad?'<span class="tag r">'+f.bad+'</span>':'0')+'</td><td>'+(f.n?fdt(f.t0):'—')+'</td><td>'+(f.n?fdt(f.t1):'—')+'</td></tr>'}).join('');
+    var nm=S.files.filter(function(f){return f.kind==='mediciones'}).length,ne=S.files.filter(function(f){return f.kind==='eventos'}).length;
+    K.files.textContent=S.files.length?nm+(nm===1?' archivo':' archivos')+' de mediciones y '+ne+' de eventos abiertos'+(S.demo?' (demostración)':'')+'.':'';
+  }
+
+  /* exportar (solo visor de archivos; en el tablero se usa la pantalla Descargas) */
+  function hdr(kind,def){var hs=Array.from(new Set(S.files.filter(function(f){return f.kind===kind}).map(function(f){return f.header})));return{h:hs[0]||def,mixed:hs.length>1}}
+  function csvM(){var h=hdr('mediciones',HM);return{txt:[h.h].concat(inRange().map(function(r){return r.raw})).join('\r\n')+'\r\n',mixed:h.mixed}}
+  function csvE(){var h=hdr('eventos',HE);return{txt:[h.h].concat(S.events.filter(function(e){return e.t>=S.x0&&e.t<=S.x1}).map(function(e){return e.raw})).join('\r\n')+'\r\n',mixed:h.mixed}}
+  function guard(c){if(c.mixed){K.copied.textContent='Los archivos abiertos tienen columnas distintas: exporte cada grupo por separado.';return false}if(S.demo)K.copied.textContent='Atención: está exportando datos de demostración.';return true}
+  function copy(c,what){if(!guard(c))return;navigator.clipboard.writeText(c.txt).then(function(){K.copied.textContent=what+' copiadas: '+(c.txt.split('\r\n').length-2)+' registros. Péguelas en un archivo .csv.'},function(){K.copied.textContent='El navegador no permitió copiar.'})}
+  K.copyM.addEventListener('click',function(){copy(csvM(),'Mediciones')});
+  K.copyE.addEventListener('click',function(){copy(csvE(),'Eventos')});
+  var isTop=(function(){try{return global.self===global.top}catch(e){return false}})();
+  function dl(c,name){if(!guard(c))return;bajar(c.txt,(S.demo?'DEMO_':'')+name)}
+  function rname(){var a=parts(S.x0),b=parts(S.x1);return a.y+'-'+p2(a.mo)+'-'+p2(a.d)+'_a_'+b.y+'-'+p2(b.mo)+'-'+p2(b.d)}
+  if(isTop){K.dlM.hidden=false;K.dlE.hidden=false}
+  K.dlM.addEventListener('click',function(){dl(csvM(),'PRES-ESP32_mediciones_'+rname()+'.csv')});
+  K.dlE.addEventListener('click',function(){dl(csvE(),'PRES-ESP32_eventos_'+rname()+'.csv')});
+
+  /* abrir archivos */
+  if(op.archivos){
+    K.drop.hidden=false;
+    K.pick.addEventListener('click',function(e){e.preventDefault();K.file.click()});
+    K.file.addEventListener('change',function(e){loadFiles(Array.from(e.target.files));e.target.value=''});
+    K.drop.addEventListener('dragover',function(e){e.preventDefault();K.drop.classList.add('over')});
+    K.drop.addEventListener('dragleave',function(){K.drop.classList.remove('over')});
+    K.drop.addEventListener('drop',function(e){e.preventDefault();K.drop.classList.remove('over');loadFiles(Array.from(e.dataTransfer.files))});
+    K.clear.addEventListener('click',function(e){e.preventDefault();reset()});
+    K.demo.addEventListener('click',function(e){
+      e.preventDefault();reset(true);S.demo=true;
+      var d=datosDemo(Date.now(),7);
+      Object.keys(d.dias).sort().forEach(function(k){var info=parseFile(k+'.csv',HM+'\n'+d.dias[k].join('\n'));info.size=0;S.files.push(info)});
+      Object.keys(d.meses).sort().forEach(function(k){var info=parseFile(k+'.csv',HE+'\n'+d.meses[k].join('\n'));info.size=0;S.files.push(info)});
+      rebuild();
+    });
+  }
+  if(api){K.limBox.hidden=!!op.limites&&false;}
+
+  render();
+  return{
+    rango:function(a,b){setRange(a,b)},
+    ultimas:function(h){var b=ahora();setRange(b-h*H,b)},
+    redibujar:draw
+  };
+}
+
+/* Guarda un texto como archivo (en la página del tablero se usa la descarga del servidor) */
+function bajar(txt,name){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+txt],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+
+/* ---------- datos de demostración (inventados, siempre marcados) ----------
+ * Genera 'dias' días hasta 'fin' con: caída larga con alarma, caída corta de 2 min que el
+ * promedio no muestra, corte de energía de 2 h 20 min, falla de sensor de 10 min,
+ * cambio de límite 4,40 → 4,50 bar y un registro dañado a propósito. */
+function datosDemo(fin,dias){
+  var OFF=-180;
+  function fmt(v,d){return v.toFixed(d==null?2:d).replace('.',',')}
+  function stamp(t){return sello(t,OFF)}
+  var step=10*MIN,end=Math.floor(fin/step)*step,start=end-dias*D;
+  var seed=7;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+  var cutA=end-3*D+5*H,cutB=cutA+2*H+20*MIN,dipA=end-5*D+14*H+3*MIN,dipB=dipA+50*MIN;
+  var blipA=end-2*D+16*H+12*MIN,blipB=blipA+2*MIN,sensA=end-1*D+3*H,sensB=sensA+10*MIN,umChange=end-2*D+9*H;
+  function base(t){var h=((t+OFF*MIN)%D)/H;var p=5.35+0.18*Math.sin((h-6)/24*2*Math.PI)-(h>7&&h<18?0.12:0);
+    if(t>=dipA&&t<=dipB)p=3.9+0.3*Math.cos((t-dipA)/(dipB-dipA)*Math.PI*2);
+    if(t>=blipA&&t<=blipB)p=4.15;return p}
+  var dias_={},ev=[],seq=1000,inAl=false,t;
+  ev.push([stamp(start+30*MIN),0,'PRUEBA','Prueba semanal con S1: K1 cayó en 1,2 s','1,2','local']);
+  for(t=start+step;t<=end;t+=step){
+    if(t>cutA&&t<cutB)continue;
+    var um=t>=umChange?4.5:4.4,pv=4.8,mn=99,mx=-99,sum=0,nv=0,sb=0,sa=0,lastp=0;
+    for(var s2=0;s2<600;s2++){
+      var ts=t-step+s2*1000;
+      if(ts>=sensA&&ts<sensB)continue;
+      var p=base(ts)+(rnd()-.5)*0.08;mn=Math.min(mn,p);mx=Math.max(mx,p);sum+=p;nv++;lastp=p;
+      if(p<um)sb++;
+      if(p<um&&!inAl){inAl=true;ev.push([stamp(ts+5000),0,'ALARMA','Baja presión confirmada (retardo 5 s)',fmt(p),''])}
+      if(inAl&&p>=um+0.2){inAl=false;ev.push([stamp(ts),0,'NORMALIZA','Presión sobre límite + histéresis',fmt(p),''])}
+      if(inAl)sa++;
+    }
+    var k=stamp(t).slice(0,10);if(!dias_[k])dias_[k]=[];
+    var hh=((t+OFF*MIN)%D)/H;
+    if(nv)dias_[k].push(filaCSV([stamp(t),seq++,600,fmt(mn),fmt(mx),fmt(sum/nv),fmt(lastp),fmt(4+sum/nv),600,nv,sb,sa,fmt(um),fmt(pv),inAl?'ALARMA':'NORMAL',fmt(31+6*Math.sin((hh-9)/24*2*Math.PI),1),Math.round(45+8*rnd()),1,'OK']));
+    else dias_[k].push(filaCSV([stamp(t),seq++,600,'','','','','',600,0,0,600,fmt(um),fmt(pv),'FALLA_SENSOR',fmt(30,1),48,1,'OK']));
+  }
+  ev.push([stamp(sensA+3000),0,'FALLA_SENSOR','Corriente 2,1 mA: lazo abierto','2,1','']);
+  ev.push([stamp(sensB+2000),0,'NORMALIZA','Señal del sensor restablecida','','']);
+  ev.push([stamp(cutA+1*MIN),0,'CORTE_RED','Falta de energía, funcionando con baterías','','']);
+  ev.push([stamp(cutA+40*MIN),0,'BATERIA_BAJA','Aviso de batería baja de G1','','']);
+  ev.push([stamp(cutA+55*MIN),0,'REINICIO','Apagado total por batería descargada','','']);
+  ev.push([stamp(cutB),0,'RED_OK','Energía restablecida, corte de 2 h 20 min','','']);
+  ev.push([stamp(umChange),0,'CONFIG','Límite de alarma 4,40 → 4,50 bar (confirmado con PIN en el tablero)','4,50','mantenimiento01']);
+  ev.push([stamp(end-D+11*H+3*MIN),0,'SILENCIO','Silencio con el pulsador S1','','local']);
+  ev.push([stamp(end-D+15*H),0,'DESCARGA','CSV de mediciones, 7 días','','supervisor01']);
+  ev.sort(function(a,b){return a[0]<b[0]?-1:a[0]>b[0]?1:0}).forEach(function(e,i){e[1]=i+1});
+  var ks=Object.keys(dias_).sort(),dd=dias_[ks[Math.min(5,ks.length-1)]];
+  if(dd&&dd[40])dd[40]=dd[40].replace(/;([0-9A-F]{8})$/,';00000000');
+  var meses={};ev.forEach(function(e){var m=e[0].slice(0,7);if(!meses[m])meses[m]=[];meses[m].push(filaCSV(e))});
+  return{dias:dias_,meses:meses,inicio:start};
+}
+
+global.Historico={crear:crear,datosDemo:datosDemo,filaCSV:filaCSV,sello:sello,ptime:ptime,HM:HM,HE:HE,evName:evName,EV_BAD:EV_BAD,esc:esc,nf:nf,fdur:fdur,p2:p2,bajar:bajar};
+})(window);
+
+</script>
+<script>
+/* GENERADO por herramientas/build.py desde permisos.json. No editar. */
+window.PERMISOS=[
+{
+"metodo": "POST",
+"ruta": "/api/sesion",
+"perfil": "ninguno",
+"csrf": false,
+"durante_cambio": true
+},
+{
+"metodo": "GET",
+"ruta": "/api/sesion",
+"perfil": "consulta",
+"csrf": false,
+"durante_cambio": true
+},
+{
+"metodo": "DELETE",
+"ruta": "/api/sesion",
+"perfil": "consulta",
+"csrf": true,
+"durante_cambio": true
+},
+{
+"metodo": "POST",
+"ruta": "/api/clave",
+"perfil": "consulta",
+"csrf": true,
+"durante_cambio": true
+},
+{
+"metodo": "GET",
+"ruta": "/api/actual",
+"perfil": "consulta",
+"csrf": false,
+"auto": true
+},
+{
+"metodo": "GET",
+"ruta": "/api/ultima_hora",
+"perfil": "consulta",
+"csrf": false
+},
+{
+"metodo": "GET",
+"ruta": "/api/historial",
+"perfil": "consulta",
+"csrf": false
+},
+{
+"metodo": "GET",
+"ruta": "/api/eventos",
+"perfil": "consulta",
+"csrf": false
+},
+{
+"metodo": "GET",
+"ruta": "/api/config",
+"perfil": "consulta",
+"csrf": false
+},
+{
+"metodo": "GET",
+"ruta": "/api/csv",
+"perfil": "descarga",
+"csrf": false
+},
+{
+"metodo": "POST",
+"ruta": "/api/config",
+"perfil": "admin",
+"csrf": true,
+"capacidad": "config"
+},
+{
+"metodo": "DELETE",
+"ruta": "/api/config/pendiente",
+"perfil": "admin",
+"csrf": true,
+"capacidad": "config"
+},
+{
+"metodo": "POST",
+"ruta": "/api/hora",
+"perfil": "admin",
+"csrf": true,
+"capacidad": "config"
+},
+{
+"metodo": "POST",
+"ruta": "/api/wifi",
+"perfil": "admin",
+"csrf": true,
+"capacidad": "config"
+},
+{
+"metodo": "GET",
+"ruta": "/api/usuarios",
+"perfil": "admin",
+"csrf": false
+},
+{
+"metodo": "POST",
+"ruta": "/api/usuarios",
+"perfil": "admin",
+"csrf": true
+},
+{
+"metodo": "PUT",
+"ruta": "/api/usuarios/*",
+"perfil": "admin",
+"csrf": true
+},
+{
+"metodo": "DELETE",
+"ruta": "/api/usuarios/*",
+"perfil": "admin",
+"csrf": true
+},
+{
+"metodo": "DELETE",
+"ruta": "/api/sesiones",
+"perfil": "admin",
+"csrf": true
+},
+{
+"metodo": "GET",
+"ruta": "/api/diagnostico",
+"perfil": "admin",
+"csrf": false,
+"capacidad": "equipo"
+}
+];
+
+</script>
+<script>
+window.NUBE_CONFIG={"url": "https://ebwaldfksqhqrpazuayu.supabase.co", "clave_publica": "sb_publishable_MxTcJCIMe-BakexfIdlgQw_ggR5UTHM"};
+</script>
+<script>
+/*
+ * nube.js: adaptador de la página para el servidor en internet (Supabase).
+ *
+ * La página (app.js) habla siempre con la API del tablero (API.md). En la versión de internet,
+ * este archivo traduce esas mismas peticiones a Supabase: Auth para el ingreso y funciones de la
+ * base (nube/supabase/*.sql) para los datos. Quien decide los permisos es la base, no este archivo.
+ *
+ * Desde internet solo se mira y se descarga: no hay rutas de ajustes, hora, WiFi ni diagnóstico
+ * (la sesión no ofrece las capacidades "config" ni "equipo", y esas rutas responden 404).
+ *
+ * Configuración: window.NUBE_CONFIG = {url:'https://xxxx.supabase.co', clave_publica:'sb_publishable_...'}
+ * La clave publicable es pública por diseño; nunca poner aquí la clave secret ni service_role.
+ */
+(function(){
+'use strict';
+var CFG=window.NUBE_CONFIG||{};
+var URL_BASE=String(CFG.url||'').replace(/\/+$/,''),CLAVE=CFG.clave_publica||'';
+var ZONA='-03:00',ZONA_MIN=-180;            /* hora de Paraguay, igual que el tablero */
+var INACTIVIDAD=30*60000,MAXIMO=12*3600000;  /* mismas reglas que el tablero */
+var DIA=86400000,GUARDA='pres_nube_sesion';
+var S=null;            /* {access, refresh, exp_ms, email, inicio_ms, uso_ms} */
+var EQ=null;           /* tablero elegido (id) */
+var cacheHist={};      /* el histórico pide mediciones y eventos a la vez: una sola consulta */
+
+function guardar(){try{if(S)sessionStorage.setItem(GUARDA,JSON.stringify(S));else sessionStorage.removeItem(GUARDA)}catch(e){}}
+function leer(){try{S=JSON.parse(sessionStorage.getItem(GUARDA)||'null')}catch(e){S=null}}
+leer();
+
+function resp(status,data){return{status:status,data:data,text:typeof data==='string'?data:undefined}}
+function err(status,mensaje,extra){var d={mensaje:mensaje};for(var k in extra||{})d[k]=extra[k];return resp(status,d)}
+
+/* ---------- HTTP ---------- */
+function pedir(metodo,ruta,cuerpo,token,espera){
+  var cab={apikey:CLAVE,'Accept':'application/json'};
+  if(token)cab.Authorization='Bearer '+token;
+  if(cuerpo!==undefined)cab['Content-Type']='application/json';
+  var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort()},espera||20000);
+  return fetch(URL_BASE+ruta,{method:metodo,headers:cab,body:cuerpo!==undefined?JSON.stringify(cuerpo):undefined,cache:'no-store',credentials:'omit',signal:ctl?ctl.signal:undefined})
+    .then(function(r){clearTimeout(tm);return r.text().then(function(t){var d=null;try{d=t?JSON.parse(t):null}catch(e){}return{status:r.status,data:d}})},
+          function(e){clearTimeout(tm);throw e});
+}
+function textoError(r,def){var d=r&&r.data;return(d&&(d.message||d.msg||d.error_description||d.mensaje))||def}
+
+/* Pide una función de la base con la sesión. Renueva el pase si está por vencer. */
+function rpc(nombre,args,espera){
+  return pase().then(function(tok){return pedir('POST','/rest/v1/rpc/'+nombre,args||{},tok,espera)}).then(function(r){
+    if(r.status===401||(r.data&&r.data.code==='PGRST301')){cerrarLocal();throw{fin:true}}
+    if(r.status>=400){var e=new Error(textoError(r,'El servidor rechazó la petición ('+r.status+').'));e.status=r.data&&r.data.code==='42501'?403:400;throw e}
+    return r.data;
+  });
+}
+function pase(){
+  if(!S)return Promise.reject({fin:true});
+  if(Date.now()<S.exp_ms-5*60000)return Promise.resolve(S.access);
+  return pedir('POST','/auth/v1/token?grant_type=refresh_token',{refresh_token:S.refresh}).then(function(r){
+    if(r.status!==200||!r.data||!r.data.access_token){cerrarLocal();throw{fin:true}}
+    tomar(r.data);return S.access;
+  });
+}
+function tomar(d){
+  var ahora=Date.now();
+  S={access:d.access_token,refresh:d.refresh_token,exp_ms:ahora+(d.expires_in||3600)*1000,
+     email:(d.user&&d.user.email)||(S&&S.email)||'',inicio_ms:S&&S.inicio_ms||ahora,uso_ms:ahora};
+  guardar();
+}
+function cerrarLocal(){S=null;EQ=null;cacheHist={};guardar()}
+/* Vence a los 30 min sin uso (la consulta automática no cuenta) y a las 12 h aunque se use. */
+function vigente(auto){
+  if(!S)return false;
+  var ahora=Date.now();
+  if(ahora-S.uso_ms>INACTIVIDAD||ahora-S.inicio_ms>MAXIMO){
+    var tok=S.access;cerrarLocal();pedir('POST','/auth/v1/logout',{},tok).then(null,function(){});return false;
+  }
+  if(!auto){S.uso_ms=ahora;guardar()}
+  return true;
+}
+
+/* ---------- fechas: la página manda 'AAAA-MM-DDTHH:MM' en hora del tablero ---------- */
+function aISO(v,finInclusive){
+  var m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v||'');if(!m)return null;
+  var t=Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])-ZONA_MIN*60000+(finInclusive?60000:0);
+  return new Date(t).toISOString();
+}
+/* Parte un período en tramos de hasta n días (la base limita cada consulta). */
+function tramos(desde,hasta,n){
+  var a=Date.parse(desde),b=Date.parse(hasta),r=[];
+  while(a<b){var c=Math.min(b,a+n*DIA);r.push([new Date(a).toISOString(),new Date(c).toISOString()]);a=c}
+  return r;
+}
+function sinEncabezado(t){t=t.replace(/^\ufeff/,'');var i=t.indexOf('\n');return i<0?'':t.slice(i+1)}
+function unir(partes,sep){
+  var cab=null,cuerpo=[];
+  partes.forEach(function(t){
+    t=String(t||'').replace(/^\ufeff/,'');var i=t.indexOf('\n');
+    if(cab===null)cab=i<0?t:t.slice(0,i).replace(/\r$/,'');
+    var resto=i<0?'':t.slice(i+1).replace(/[\r\n]+$/,'');if(resto)cuerpo.push(resto);
+  });
+  return(cab||'')+(cuerpo.length?sep+cuerpo.join(sep):'');
+}
+function param(ruta,k){var m=new RegExp('[?&]'+k+'=([^&]*)').exec(ruta);return m?decodeURIComponent(m[1]):null}
+
+/* ---------- sesión ---------- */
+function armarSesion(){
+  return rpc('pres_mi_sesion').then(function(m){
+    if(!m||!m.perfil||!m.activo){var e=new Error(!m||!m.perfil?'Su cuenta existe pero todavía no tiene acceso. Pida al administrador que le asigne un perfil.':'Su usuario está desactivado. Consulte al administrador.');e.status=403;throw e}
+    var s={usuario:m.email,nombre:m.nombre,perfil:m.perfil,cambiar_clave:!!m.debe_cambiar,csrf:'',inactividad_s:INACTIVIDAD/1000,
+      vence_ms:S.inicio_ms+MAXIMO,equipo:'PRES-ESP32 · por internet',version:'internet 1.0',origen:'nube',capacidades:[],
+      consulta_ms:10000,sin_conexion_ms:35000,dato_viejo_ms:120000,spark_hueco_ms:16*60000};
+    if(m.debe_cambiar)return s;
+    return rpc('pres_estado',{}).then(function(e){if(e&&e.equipo){EQ=e.equipo;s.equipo=e.nombre+' · por internet'}return s});
+  });
+}
+function ingresar(c){
+  if(!URL_BASE||!CLAVE)return Promise.resolve(err(500,'Falta configurar la dirección del servidor en esta página.'));
+  return pedir('POST','/auth/v1/token?grant_type=password',{email:String(c.usuario||'').trim(),password:c.clave||''}).then(function(r){
+    if(r.status===429)return err(423,'Demasiados intentos.',{segundos:300});
+    if(r.status!==200||!r.data||!r.data.access_token)return err(401,'Correo o contraseña incorrectos.');
+    S=null;tomar(r.data);
+    return armarSesion().then(function(s){return resp(200,s)},function(e){
+      var tok=S&&S.access;cerrarLocal();if(tok)pedir('POST','/auth/v1/logout',{},tok).then(null,function(){});
+      return err(e.status||403,e.message);
+    });
+  });
+}
+function cambiarClave(c){
+  var nueva=c.nueva||'';
+  if(nueva.length<10)return Promise.resolve(err(400,'La contraseña nueva debe tener al menos 10 caracteres.'));
+  /* comprobar la actual volviendo a ingresar */
+  return pedir('POST','/auth/v1/token?grant_type=password',{email:S.email,password:c.actual||''}).then(function(r){
+    if(r.status!==200||!r.data||!r.data.access_token)return err(400,'La contraseña actual no es correcta.');
+    var inicio=S.inicio_ms;tomar(r.data);S.inicio_ms=inicio;guardar();
+    return pedir('PUT','/auth/v1/user',{password:nueva},S.access).then(function(u){
+      if(u.status!==200){
+        var cod=u.data&&(u.data.error_code||u.data.code);
+        return err(400,cod==='same_password'?'La contraseña nueva debe ser distinta de la actual.':cod==='weak_password'?'La contraseña es muy débil: use una más larga, con letras y números.':textoError(u,'No se pudo cambiar la contraseña.'));
+      }
+      return rpc('pres_clave_cambiada').then(function(){return resp(200,{ok:true})});
+    });
+  });
+}
+
+/* ---------- datos ---------- */
+function actual(){
+  return rpc('pres_estado',EQ?{p_equipo:EQ}:{},8000).then(function(e){
+    var srv=Date.parse(e.ahora_servidor);
+    if(!e.equipo||!e.recibido)return resp(200,{ahora_ms:srv,zona_min:ZONA_MIN,edad_ms:0,presion_bar:null,estado:'SIN_DATOS',limites:{},red:true,bateria:'OK',registro:{ok:true},avisos:e.equipo?[]:['No hay ningún tablero registrado en el servidor.']});
+    EQ=e.equipo;
+    var d=e.datos||{},a={},k;for(k in d)a[k]=d[k];
+    var rec=Date.parse(e.recibido),med=d.ahora_ms?d.ahora_ms-(d.edad_ms||0):(Date.parse(e.fecha_hora)||rec);
+    a.ahora_ms=med;a.edad_ms=Math.max(0,srv-rec)+(d.edad_ms||0);a.zona_min=isFinite(d.zona_min)?d.zona_min:ZONA_MIN;
+    if(typeof a.presion_bar==='string')a.presion_bar=parseFloat(a.presion_bar.replace(',','.'));
+    if(!isFinite(a.presion_bar))a.presion_bar=null;
+    a.limites=d.limites||{};a.pendiente=false;
+    if(!a.estado)a.estado='SIN_DATOS';
+    return resp(200,a);
+  });
+}
+function historial(desde,hasta){
+  var k=desde+'|'+hasta;
+  if(cacheHist[k])return cacheHist[k];
+  var p=Promise.all(tramos(desde,hasta,35).map(function(t){return rpc('pres_historial',{p_equipo:EQ,p_desde:t[0],p_hasta:t[1]},60000)}))
+    .then(function(x){return{med:unir(x.map(function(r){return r.mediciones}),'\n'),ev:unir(x.map(function(r){return r.eventos}),'\n')}});
+  cacheHist[k]=p;p.then(function(){setTimeout(function(){delete cacheHist[k]},2000)},function(){delete cacheHist[k]});
+  return p;
+}
+function ultimaHora(){
+  var b=new Date().toISOString(),a=new Date(Date.now()-75*60000).toISOString();
+  return rpc('pres_historial',{p_equipo:EQ,p_desde:a,p_hasta:b}).then(function(r){
+    var H=window.Historico,pts=[];
+    String(r.mediciones||'').split('\n').slice(1).forEach(function(l){
+      var f=l.split(';');if(f.length<20)return;
+      var t=H.ptime?H.ptime(f[0]):Date.parse(f[0].replace(' ','T').replace(/([+-]\d\d)$/,'$1:00'));
+      var v=+f[9]>0&&f[5]!==''?parseFloat(f[5].replace(',','.')):null;
+      if(isFinite(t))pts.push({t:t,p:isFinite(v)?v:null});
+    });
+    return resp(200,{puntos:pts});
+  });
+}
+function csv(ruta){
+  var tipo=param(ruta,'tipo'),a=aISO(param(ruta,'desde')),b=aISO(param(ruta,'hasta'),true);
+  if(!a||!b||(tipo!=='mediciones'&&tipo!=='eventos'))return Promise.resolve(err(400,'Período o tipo no válido.'));
+  var partes=[],cadena=Promise.resolve();
+  tramos(a,b,92).forEach(function(t){cadena=cadena.then(function(){return rpc('pres_csv',{p_equipo:EQ,p_tipo:tipo,p_desde:t[0],p_hasta:t[1]},120000).then(function(x){partes.push(x)})})});
+  return cadena.then(function(){
+    var txt='\ufeff'+unir(partes,'\r\n')+'\r\n';
+    return{status:200,blob:new Blob([txt],{type:'text/csv;charset=utf-8'})};
+  });
+}
+function usuarios(){
+  return rpc('pres_usuarios').then(function(L){
+    return resp(200,{usuarios:(L||[]).map(function(u){return{usuario:u.email,nombre:u.nombre,perfil:u.perfil||'',activo:!!u.activo,
+      debe_cambiar:!!u.debe_cambiar,ultimo_ingreso_ms:u.ultimo_ingreso?Date.parse(u.ultimo_ingreso):0,sesiones:0}})});
+  });
+}
+function usuarioGuardar(email,c){
+  if(c.exigir_cambio)return rpc('pres_exigir_cambio',{p_email:email}).then(function(){return resp(200,{ok:true})});
+  return rpc('pres_usuarios').then(function(L){
+    var u=(L||[]).filter(function(x){return String(x.email).toLowerCase()===email.toLowerCase()})[0];
+    if(!u)throw Object.assign(new Error('No existe una cuenta con el correo '+email+'. Créela antes en el panel de Supabase (Authentication > Users).'),{status:400});
+    return rpc('pres_usuario_guardar',{p_email:email,p_nombre:c.nombre!==undefined?c.nombre:u.nombre,
+      p_perfil:c.perfil||u.perfil||'consulta',p_activo:c.activo!==undefined?!!c.activo:(u.perfil?!!u.activo:true)});
+  }).then(function(){return resp(200,{ok:true})});
+}
+
+/* ---------- punto de entrada: misma firma que Demo.peticion ---------- */
+function peticion(metodo,ruta,cuerpo,op){
+  op=op||{};
+  var base=ruta.split('?')[0],clave=metodo+' '+base;
+  if(clave==='POST /api/sesion')return ingresar(cuerpo||{});
+  if(!vigente(op.auto))return Promise.resolve(err(401,'sin_sesion'));
+  var p;
+  switch(clave){
+    case'GET /api/sesion':p=armarSesion().then(function(s){return resp(200,s)});break;
+    case'DELETE /api/sesion':var tok=S.access;cerrarLocal();p=pedir('POST','/auth/v1/logout',{},tok).then(function(){return resp(200,{ok:true})},function(){return resp(200,{ok:true})});break;
+    case'POST /api/clave':p=cambiarClave(cuerpo||{});break;
+    case'GET /api/actual':p=actual();break;
+    case'GET /api/ultima_hora':p=ultimaHora();break;
+    case'GET /api/historial':case'GET /api/eventos':
+      var a=aISO(param(ruta,'desde')),b=aISO(param(ruta,'hasta'),true);
+      if(!a||!b)return Promise.resolve(err(400,'Período no válido.'));
+      p=historial(a,b).then(function(x){return{status:200,text:base==='/api/historial'?x.med:x.ev}});break;
+    case'GET /api/config':
+      p=rpc('pres_estado',EQ?{p_equipo:EQ}:{}).then(function(e){var d=e.datos||{};
+        return resp(200,{version:0,parametros:[],registro_desde_ms:e.primer_dato?Date.parse(e.primer_dato):Date.now()-DIA,
+          intervalo_min:d.intervalo_min||10,hora:{zona_min:ZONA_MIN}})});break;
+    case'GET /api/csv':p=csv(ruta);break;
+    case'GET /api/usuarios':p=usuarios();break;
+    default:
+      if(metodo==='PUT'&&base.indexOf('/api/usuarios/')===0){p=usuarioGuardar(decodeURIComponent(base.slice(14)),cuerpo||{});break}
+      return Promise.resolve(err(404,'Esta función no está disponible por internet. Se usa en la planta, desde el tablero.'));
+  }
+  return p.then(null,function(e){
+    if(e&&e.fin)return err(401,'sin_sesion');
+    if(e&&e.status)return err(e.status,e.message);
+    throw e;   /* sin conexión: la página lo muestra como tal */
+  });
+}
+
+window.Nube={peticion:peticion};
+})();
+
+</script>
+<script>
+/*
+ * app.js: página del tablero PRES-ESP32 (ingreso, inicio, histórico, descargas, ajustes, usuarios, ayuda).
+ * Habla con el servidor solo por la API descrita en API.md. En modo demostración, las mismas
+ * peticiones las responde demo.js dentro del navegador, con la misma tabla de permisos.
+ * La página nunca decide permisos de verdad: oculta botones por comodidad y el servidor rechaza el resto.
+ */
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var H=Historico,esc=H.esc,nf=H.nf,p2=H.p2;
+var MIN=60000,HORA=3600000,DIA=86400000;
+var NIVEL={ninguno:0,consulta:1,descarga:2,admin:3};
+var PERFIL_TXT={consulta:'Consulta',descarga:'Descarga',admin:'Administrador'};
+
+var NUBE=!!window.Nube;   /* página de internet: habla con Supabase por nube.js, solo mirar y descargar */
+var A={s:null,demo:false,actual:null,okAt:0,cfg:null,pagina:null,hist:null,spark:[],sparkT0:0,poll:null};
+
+/* ---------- comunicación con el servidor ---------- */
+function api(metodo,ruta,cuerpo,op){
+  op=op||{};
+  var cab={'Accept':'application/json'};
+  if(cuerpo!==undefined)cab['Content-Type']='application/json';
+  if(A.s&&A.s.csrf&&metodo!=='GET')cab['X-CSRF']=A.s.csrf;
+  if(op.auto)cab['X-Auto']='1';
+  var p;
+  if(A.demo)p=Demo.peticion(metodo,ruta,cuerpo,cab);
+  else if(NUBE)p=Nube.peticion(metodo,ruta,cuerpo,op);
+  else{
+    var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort()},op.espera||(op.auto?3000:20000));
+    p=fetch(ruta,{method:metodo,headers:cab,body:cuerpo!==undefined?JSON.stringify(cuerpo):undefined,credentials:'same-origin',cache:'no-store',signal:ctl?ctl.signal:undefined})
+      .then(function(r){clearTimeout(tm);var ct=r.headers.get('Content-Type')||'';
+        if(op.blob)return r.ok?leerConAvance(r,op.avance).then(function(b){return{status:r.status,blob:b}}):r.text().then(function(t){return{status:r.status,data:aJSON(t)}});
+        return r.text().then(function(t){return{status:r.status,text:t,data:/json/.test(ct)?aJSON(t):null,tipo:ct}})},
+        function(e){clearTimeout(tm);throw e});
+  }
+  return p.then(function(r){
+    if(r.status===401&&ruta!=='/api/sesion'){sesionVencida();throw new Error('sesión vencida')}
+    if(r.status===403&&r.data&&r.data.error==='cambiar_clave'){ir('cambio');throw new Error('debe cambiar la contraseña')}
+    return r;
+  });
+}
+function aJSON(t){try{return JSON.parse(t)}catch(e){return null}}
+function leerConAvance(r,cb){
+  if(!r.body||!r.body.getReader)return r.blob();
+  var rd=r.body.getReader(),partes=[],n=0;
+  function paso(){return rd.read().then(function(x){if(x.done)return new Blob(partes,{type:'text/csv;charset=utf-8'});partes.push(x.value);n+=x.value.length;if(cb)cb(n);return paso()})}
+  return paso();
+}
+function mensaje(r,def){return(r&&r.data&&r.data.mensaje)||def}
+
+/* ---------- avisos breves y diálogo de confirmación ---------- */
+var tt=null;
+function toast(t){var e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(function(){e.hidden=true},5000)}
+function dialogo(titulo,html,alSi,etiqueta){
+  var d=$('dlg');$('dlgT').textContent=titulo;$('dlgB').innerHTML=html;$('dlgErr').textContent='';$('dlgSi').textContent=etiqueta||'Confirmar';$('dlgSi').disabled=false;
+  $('dlgForm').onsubmit=function(e){
+    var quien=e.submitter?e.submitter.value:'si';
+    if(quien!=='si')return;
+    e.preventDefault();$('dlgSi').disabled=true;
+    Promise.resolve().then(alSi).then(function(ok){if(ok!==false)d.close();else $('dlgSi').disabled=false},
+      function(err){$('dlgErr').textContent=err&&err.message||String(err);$('dlgSi').disabled=false});
+  };
+  if(d.showModal)d.showModal();else d.setAttribute('open','');
+  var f=d.querySelector('input,select');if(f)f.focus();
+}
+
+/* ---------- fechas en la hora del tablero ---------- */
+function zona(){return A.actual&&isFinite(A.actual.zona_min)?A.actual.zona_min:(A.cfg&&A.cfg.hora?A.cfg.hora.zona_min:-180)}
+function partes(t){var d=new Date(t+zona()*MIN);return{y:d.getUTCFullYear(),mo:d.getUTCMonth()+1,d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),s:d.getUTCSeconds()}}
+function fdt(t){var p=partes(t);return p2(p.d)+'/'+p2(p.mo)+'/'+p.y+' '+p2(p.h)+':'+p2(p.mi)}
+function fhms(t){var p=partes(t);return p2(p.h)+':'+p2(p.mi)+':'+p2(p.s)}
+function aParam(t){var p=partes(t);return p.y+'-'+p2(p.mo)+'-'+p2(p.d)+'T'+p2(p.h)+':'+p2(p.mi)}
+function fecha(t){var p=partes(t);return p.y+'-'+p2(p.mo)+'-'+p2(p.d)}
+function deFecha(v,fin){var m=/^(\d{4})-(\d\d)-(\d\d)/.exec(v);if(!m)return NaN;return Date.UTC(+m[1],m[2]-1,+m[3],fin?23:0,fin?59:0)-zona()*MIN}
+function deLocal(v){var m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v);return m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])-zona()*MIN:NaN}
+function ahoraTablero(){return A.actual&&A.okAt?A.actual.ahora_ms+(Date.now()-A.okAt):Date.now()}
+
+/* ---------- navegación ---------- */
+var PAGINAS=['inicio','historico','descargas','configuracion','usuarios','ayuda'];
+var REQ={descargas:'descarga',configuracion:'admin'};
+function puede(perfil){return A.s&&NIVEL[A.s.perfil]>=NIVEL[perfil]}
+function tiene(cap){return!A.s||!A.s.capacidades||A.s.capacidades.indexOf(cap)>=0}
+function ir(p){
+  ['ingreso','cambio'].concat(PAGINAS).forEach(function(x){$('p-'+x).hidden=x!==p});
+  var dentro=PAGINAS.indexOf(p)>=0;
+  $('top').hidden=!dentro;document.body.classList.toggle('con-menu',dentro);
+  A.pagina=p;
+  Array.prototype.forEach.call(document.querySelectorAll('#menu a'),function(a){
+    if(a.getAttribute('data-p')===p)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(p!=='inicio')pararSondeo();
+  if(p==='inicio')entrarInicio();
+  if(p==='historico')entrarHistorico();
+  if(p==='descargas')entrarDescargas();
+  if(p==='configuracion')entrarConfig();
+  if(p==='usuarios')entrarUsuarios();
+  window.scrollTo(0,0);
+}
+function rutaHash(){
+  if(!A.s)return;
+  if(A.s.cambiar_clave){ir('cambio');return}
+  var p=(location.hash||'#inicio').slice(1);
+  if(PAGINAS.indexOf(p)<0)p='inicio';
+  if(REQ[p]&&!puede(REQ[p])){toast('Su perfil no tiene acceso a esa pantalla.');p='inicio'}
+  if(p==='configuracion'&&!tiene('config')){p='inicio'}
+  ir(p);
+}
+window.addEventListener('hashchange',rutaHash);
+
+/* ---------- sesión ---------- */
+function entrar(s){
+  A.s=s;
+  $('quien').textContent=s.usuario+' · '+(PERFIL_TXT[s.perfil]||s.perfil);
+  $('equipo').textContent=s.equipo||'PRES-ESP32';
+  $('version').textContent='Programa '+(s.version||'—')+(A.demo?' · demostración':'')+(s.origen==='nube'?' · servidor en internet':'');
+  Array.prototype.forEach.call(document.querySelectorAll('#menu a[data-perfil]'),function(a){a.hidden=!puede(a.getAttribute('data-perfil'))});
+  document.querySelector('#menu a[data-p=configuracion]').hidden=!puede('admin')||!tiene('config');
+  A.hist=null;
+  rutaHash();
+}
+function sesionVencida(){
+  A.s=null;pararSondeo();
+  $('ingErr').textContent='Su sesión terminó (por tiempo o porque se cerró desde otro lugar). Ingrese de nuevo.';
+  ir('ingreso');
+}
+function arrancar(){
+  if(NUBE){prepararNube()}
+  else if(location.protocol==='file:'||/demo/.test(location.search)){prepararIngreso('Esta página no está conectada a un tablero. Puede probarla en modo demostración.');return}
+  api('GET','/api/sesion').then(function(r){
+    if(r.status===200&&r.data)entrar(r.data);
+    else if(r.status===401)prepararIngreso();
+    else prepararIngreso('No se encontró el tablero en esta dirección. Puede probar la página en modo demostración.');
+  },function(){prepararIngreso('No hay conexión con el tablero. Revise la red, o pruebe la página en modo demostración.')});
+}
+function prepararNube(){
+  $('ingEquipo').textContent='Consulta por internet · solo para ver y descargar';
+  $('iUsuario').type='email';$('iUsuario').setAttribute('autocomplete','email');
+  $('iUsuario').parentNode.firstChild.textContent='Correo';
+  var d=$('demoBox');if(d)d.parentNode.removeChild(d);
+  $('olvide').innerHTML='<p>Pida al administrador que le asigne una contraseña temporal.</p><p>Los ajustes del tablero no se pueden cambiar desde internet: se cambian en la planta.</p>';
+  $('uNuevo').textContent='Dar acceso a un correo';$('uCerrarTodas').hidden=true;
+  $('uNota').textContent='Los usuarios de internet son distintos de los del tablero. La cuenta (correo y contraseña) se crea en el panel de Supabase, en Authentication > Users; aquí se le da el perfil. Desactivar a alguien le corta el acceso al instante.';
+}
+function prepararIngreso(aviso){
+  if(aviso){$('ingErr').textContent=aviso;$('demoBox').open=true}
+  ir('ingreso');
+}
+$('verClave').addEventListener('click',function(){var i=$('iClave'),ver=i.type==='password';i.type=ver?'text':'password';this.textContent=ver?'Ocultar':'Mostrar';this.setAttribute('aria-pressed',ver)});
+$('wVer').addEventListener('click',function(){var i=$('wClave'),ver=i.type==='password';i.type=ver?'text':'password';this.textContent=ver?'Ocultar':'Mostrar'});
+$('fIngreso').addEventListener('submit',function(e){
+  e.preventDefault();
+  var u=$('iUsuario').value.trim(),c=$('iClave').value;
+  if(!u||!c){$('ingErr').textContent=NUBE?'Escriba su correo y su contraseña.':'Escriba su usuario y su contraseña.';return}
+  $('bIngresar').disabled=true;$('ingErr').textContent='';
+  api('POST','/api/sesion',{usuario:u,clave:c}).then(function(r){
+    $('bIngresar').disabled=false;
+    if(r.status===200){$('iClave').value='';entrar(r.data);return}
+    if(r.status===423){var hasta=Date.now()+(r.data&&r.data.segundos||300)*1000,d=new Date(hasta);
+      $('ingErr').textContent='Demasiados intentos fallidos. Podrá volver a intentar a las '+p2(d.getHours())+':'+p2(d.getMinutes())+'.';return}
+    if(r.status===401){var q=r.data&&r.data.intentos_restantes;
+      $('ingErr').textContent=(NUBE?'Correo o contraseña incorrectos.':'Usuario o contraseña incorrectos.')+(isFinite(q)&&q<5?' Después de '+q+(q===1?' intento más':' intentos más')+' se bloquea 5 minutos.':'');$('iClave').select();return}
+    $('ingErr').textContent=mensaje(r,'El tablero no pudo procesar el ingreso. Intente de nuevo.');
+  },function(){$('bIngresar').disabled=false;$('ingErr').textContent=NUBE?'No hay conexión con el servidor. Revise la conexión a internet.':'No hay conexión con el tablero.'});
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-demo]'),function(b){b.addEventListener('click',function(){
+  A.demo=true;Demo.iniciar();$('demoBar').hidden=false;demoControles();
+  var u=b.getAttribute('data-demo');$('iUsuario').value=u;$('iClave').value=Demo.claveDe(u);
+  $('ingErr').textContent='';toast('Modo demostración: usuario '+u+', contraseña '+Demo.claveDe(u));
+})});
+$('salir').addEventListener('click',function(){
+  var fin=function(){A.s=null;pararSondeo();$('ingErr').textContent='';ir('ingreso')};
+  api('DELETE','/api/sesion').then(fin,fin);
+});
+function validarNueva(actual,n1,n2,usuario){
+  if(n1!==n2)return'Las dos contraseñas nuevas no coinciden.';
+  if(n1.length<10)return'La contraseña nueva debe tener al menos 10 caracteres.';
+  if(n1===actual)return'La contraseña nueva debe ser distinta de la actual.';
+  if(usuario&&n1.toLowerCase().indexOf(usuario.toLowerCase())>=0)return'La contraseña no puede contener el nombre de usuario.';
+  return'';
+}
+function cambiarClave(actual,nueva,errEl,ok){
+  api('POST','/api/clave',{actual:actual,nueva:nueva}).then(function(r){
+    if(r.status===200){ok();return}
+    errEl.textContent=mensaje(r,'No se pudo cambiar la contraseña.');
+  },function(e){errEl.textContent='No se pudo cambiar la contraseña: '+e.message});
+}
+$('fCambio').addEventListener('submit',function(e){
+  e.preventDefault();
+  var a=$('cActual').value,n=$('cNueva').value,v=validarNueva(a,n,$('cNueva2').value,A.s&&A.s.usuario);
+  if(v){$('cErr').textContent=v;return}
+  cambiarClave(a,n,$('cErr'),function(){$('fCambio').reset();A.s.cambiar_clave=false;toast('Contraseña guardada.');location.hash='#inicio';rutaHash()});
+});
+
+/* ---------- INICIO ---------- */
+var EST={
+  NORMAL:['ok','PRESIÓN NORMAL','Sistema funcionando correctamente.'],
+  PREAVISO:['warn','PREAVISO: PRESIÓN BAJANDO','La presión está por debajo del preaviso. Todavía no hay alarma.'],
+  RETARDO:['warn','PRESIÓN BAJA','La presión bajó del límite. Si sigue así, en segundos se activa la alarma.'],
+  ALARMA:['bad','ALARMA: PRESIÓN BAJA','El tablero está avisando. Siga el procedimiento de la planta.'],
+  FALLA_SENSOR:['bad','FALLA DEL SENSOR','No se puede medir la presión. El tablero está en alarma.'],
+  FALLA_COM:['bad','FALLA INTERNA DEL TABLERO','El controlador no se comunica con el módulo de medición. El tablero está en alarma.'],
+  ARRANQUE:['info','INICIANDO','El tablero está arrancando y verificando las lecturas.'],
+  INHIBIDO:['warn','ALARMA INHIBIDA EN EL TABLERO','La alarma fue desactivada por un tiempo en el tablero, con clave.'],
+  PRUEBA:['info','PRUEBA DE ALARMA','Se está probando la alarma desde el tablero.'],
+  SIN_DATOS:['off','SIN DATOS DEL TABLERO','El tablero todavía no envió datos a internet.']
+};
+function entrarInicio(){
+  cargarSpark();
+  pararSondeo();sondear();
+}
+function pararSondeo(){if(A.poll){clearTimeout(A.poll);A.poll=null}}
+function sondear(){
+  var t0=Date.now();
+  api('GET','/api/actual',undefined,{auto:true}).then(function(r){
+    if(r.status===200&&r.data){A.actual=r.data;A.okAt=Date.now();agregarSpark(r.data)}
+    pintarInicio();
+  },function(){pintarInicio()}).then(function(){
+    var cada=A.s&&A.s.consulta_ms||1000;
+    if(A.pagina==='inicio'&&A.s)A.poll=setTimeout(sondear,Math.max(200,cada-(Date.now()-t0)));
+  });
+}
+function pintarInicio(){
+  var a=A.actual,box=$('estBox'),lbl=$('estLbl'),val=$('estVal'),txt=$('estTxt');
+  var sinCon=!A.okAt||Date.now()-A.okAt>(A.s&&A.s.sin_conexion_ms||5000),viejo=a&&a.edad_ms>(A.s&&A.s.dato_viejo_ms||5000);
+  if(!a){box.className='estado off';lbl.textContent='CONECTANDO CON EL TABLERO…';val.textContent='—';txt.textContent='';return}
+  var e=EST[a.estado]||['off',a.estado,''];
+  if(sinCon&&NUBE){
+    box.className='estado off';lbl.textContent='SIN CONEXIÓN CON EL SERVIDOR';
+    val.textContent='—';val.className='val';
+    txt.textContent='Este equipo no recibe respuesta del servidor de internet. Revise su conexión. La alarma del tablero sigue funcionando.';
+  }else if(viejo&&NUBE){
+    box.className='estado off';lbl.textContent='SIN DATOS RECIENTES DEL TABLERO';
+    val.textContent='—';val.className='val';
+    txt.textContent='El tablero no envía datos a internet desde '+fdt(a.ahora_ms-0)+(a.presion_bar!==null?' (último valor '+nf(a.presion_bar)+' bar, ya no vale)':'')+'. Puede ser un corte de internet o de WiFi en la planta. La alarma del tablero funciona igual y los datos se suben cuando vuelve la conexión.';
+  }else if(sinCon){
+    box.className='estado off';lbl.textContent='SIN CONEXIÓN CON EL TABLERO';
+    val.textContent='—';val.className='val';
+    txt.textContent='No se sabe la presión actual. Último dato recibido a las '+fhms(a.ahora_ms)+(a.presion_bar!==null?' ('+nf(a.presion_bar)+' bar, ya no vale)':'')+'. La alarma del tablero sigue funcionando.';
+  }else if(viejo){
+    box.className='estado off';lbl.textContent='DATO SIN ACTUALIZAR';
+    val.textContent='—';val.className='val';
+    txt.textContent='El tablero responde, pero la última medición tiene '+Math.round(a.edad_ms/1000)+' s'+(a.presion_bar!==null?' ('+nf(a.presion_bar)+' bar, ya no vale)':'')+'. Puede haber una falla interna.';
+  }else{
+    box.className='estado '+e[0];lbl.textContent=e[1];
+    val.className='val';val.innerHTML=a.presion_bar===null?'—':esc(nf(a.presion_bar))+' <small>bar</small>';
+    txt.textContent=e[2]+(a.silenciada?' Zumbador silenciado en el tablero.':'')+(a.estado==='SIN_DATOS'?'':' Medido '+(a.edad_ms<1500?'hace 1 segundo':'hace '+Math.round(a.edad_ms/1000)+' segundos')+' · '+fhms(a.ahora_ms));
+  }
+  var L=a.limites||{};
+  $('limPre').textContent=isFinite(L.preaviso_bar)&&L.preaviso_bar!==null?nf(L.preaviso_bar)+' bar':'Desactivado';
+  $('limAl').textContent=isFinite(L.alarma_bar)&&L.alarma_bar!==null?nf(L.alarma_bar)+' bar':'—';
+  var av=(a.avisos||[]).slice();
+  if(a.pendiente)av.push('Hay un cambio de límites esperando confirmación con PIN en el tablero.');
+  if(a.hora_valida===false)av.push('Fecha y hora pendientes de verificar.');
+  $('avisos').innerHTML=Array.from(new Set(av)).map(function(x){return'<li>'+esc(x)+'</li>'}).join('');
+  var g=a.registro||{},rssi=a.wifi_rssi;
+  var sen=!isFinite(rssi)||rssi===null?['—','']:rssi>-60?['Buena','']:rssi>-70?['Aceptable','']:['Débil','warn'];
+  var reg=g.ok?['Activo','']:['NO SE ESTÁN GUARDANDO','bad'];
+  if(g.ok&&g.uso_pct>=90)reg=['Tarjeta casi llena ('+nf(g.uso_pct,0)+' %)','bad'];else if(g.ok&&g.uso_pct>=80)reg=['Preparar respaldo ('+nf(g.uso_pct,0)+' %)','warn'];
+  var items=[
+    ['Alimentación eléctrica',a.red?'Normal':'CORTE: con batería',a.red?'':'bad'],
+    ['Batería de respaldo',a.bateria==='OK'?'Disponible':a.bateria==='BAJA'?'BAJA':esc(a.bateria||'—'),a.bateria==='OK'?'':'bad'],
+    ['Registro de datos',reg[0],reg[1]],
+    ['Señal WiFi',sen[0],sen[1]]
+  ];
+  if(!g.ok&&g.ultima_escritura_ms)items[2][1]+=' desde '+fdt(g.ultima_escritura_ms);
+  if(g.perdidas>0)items.push(['Mediciones perdidas',String(g.perdidas),'bad']);
+  $('sis').style.opacity=(sinCon||viejo)?'.45':'';$('sis').title=(sinCon||viejo)?'Información del último dato recibido':'';
+  $('sis').innerHTML=items.map(function(x){return'<div class="'+x[2]+'"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('');
+  dibujarSpark();
+}
+/* gráfico de la última hora: el servidor entrega 1 punto cada 5 s; luego se agregan los que llegan */
+function cargarSpark(){
+  api('GET','/api/ultima_hora').then(function(r){
+    if(r.status!==200||!r.data)return;
+    var d=r.data;A.spark=d.puntos?d.puntos.slice():d.p.map(function(v,i){return{t:d.t0_ms+i*d.paso_s*1000,p:v}});dibujarSpark();
+  },function(){});
+}
+function agregarSpark(a){
+  var t=a.ahora_ms-(a.edad_ms||0),u=A.spark.length?A.spark[A.spark.length-1]:null;
+  if(u&&t-u.t<4500)return;
+  A.spark.push({t:t,p:a.presion_bar});
+  var lim=t-HORA;while(A.spark.length&&A.spark[0].t<lim)A.spark.shift();
+}
+function dibujarSpark(){
+  var svg=$('spark'),W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;
+  var pts=A.spark,a=A.actual,L=a&&a.limites||{};
+  if(!pts.length){svg.innerHTML='';$('sparkNote').textContent='Sin datos de la última hora todavía.';return}
+  var t1=pts[pts.length-1].t,t0=t1-HORA,lo=Infinity,hi=-Infinity;
+  pts.forEach(function(q){if(q.p!==null&&isFinite(q.p)){lo=Math.min(lo,q.p);hi=Math.max(hi,q.p)}});
+  [L.alarma_bar,L.preaviso_bar].forEach(function(v){if(isFinite(v)&&v!==null){lo=Math.min(lo,v);hi=Math.max(hi,v)}});
+  if(!isFinite(lo)){lo=0;hi=10}
+  var pad=Math.max(0.1,(hi-lo)*0.1);lo-=pad;hi+=pad;
+  var l=40,r=8,tp=8,b=22;
+  function X(t){return l+(t-t0)/HORA*(W-l-r)}
+  function Y(v){return tp+(hi-v)/(hi-lo)*(Hh-tp-b)}
+  var s='',d='',hueco=0,prev=null;
+  [lo+pad,hi-pad].forEach(function(v){s+='<text x="'+(l-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+nf(v,1)+'</text><line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/>'});
+  pts.forEach(function(q){
+    if(q.p===null||!isFinite(q.p)||(prev&&q.t-prev.t>(A.s&&A.s.spark_hueco_ms||15000))){if(q.p===null||!isFinite(q.p))hueco++;prev=null;if(q.p===null||!isFinite(q.p))return}
+    d+=(prev?'L':'M')+X(q.t).toFixed(1)+','+Y(q.p).toFixed(1);prev=q;
+  });
+  if(isFinite(L.preaviso_bar)&&L.preaviso_bar!==null)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(L.preaviso_bar)+'" y2="'+Y(L.preaviso_bar)+'" stroke="var(--amber)" stroke-width="2" stroke-dasharray="6 5"/>';
+  if(isFinite(L.alarma_bar))s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(L.alarma_bar)+'" y2="'+Y(L.alarma_bar)+'" stroke="var(--red)" stroke-width="2"/>';
+  s+='<path d="'+d+'" fill="none" stroke="var(--blue)" stroke-width="2"/>';
+  s+='<text x="'+l+'" y="'+(Hh-4)+'">hace 1 h</text><text x="'+(W-r)+'" y="'+(Hh-4)+'" text-anchor="end">ahora</text>';
+  svg.innerHTML=s;
+  $('sparkNote').textContent='Línea roja: límite de alarma. Línea naranja punteada: preaviso.'+(hueco?' Los cortes en la línea son momentos sin medición válida.':'');
+}
+if(window.ResizeObserver){var roS=new ResizeObserver(function(){dibujarSpark()});roS.observe($('spark'))}
+
+/* ---------- HISTÓRICO ---------- */
+function textoCSV(r){return r.status===200?(r.text!==undefined?r.text:''):Promise.reject(new Error(mensaje(r,'error '+r.status)))}
+function entrarHistorico(){
+  if(A.hist){A.hist.redibujar();return}
+  var cargarCfg=A.cfg?Promise.resolve():api('GET','/api/config').then(function(r){if(r.status===200)A.cfg=r.data},function(){});
+  cargarCfg.then(function(){
+    A.hist=H.crear($('histRoot'),{
+      cargar:function(a,b){
+        var q='?desde='+encodeURIComponent(aParam(a))+'&hasta='+encodeURIComponent(aParam(b));
+        return Promise.all([api('GET','/api/historial'+q).then(textoCSV),api('GET','/api/eventos'+q).then(textoCSV)]).then(function(x){return{med:x[0],ev:x[1]}});
+      },
+      limites:function(){var l=A.actual&&A.actual.limites;return l?{alarma:l.alarma_bar,preaviso:l.preaviso_bar}:{}},
+      ahora:ahoraTablero,
+      inicio:function(){return A.cfg&&A.cfg.registro_desde_ms||ahoraTablero()-365*DIA}
+    });
+    A.hist.ultimas(24);
+  });
+}
+
+/* ---------- DESCARGAS ---------- */
+function entrarDescargas(){if(!$('dlDesde').value)presetDl(7);estimar()}
+function presetDl(d){var b=ahoraTablero();$('dlHasta').value=fecha(b);$('dlDesde').value=fecha(b-(d-1)*DIA);estimar()}
+$('dlPres').addEventListener('click',function(e){var d=e.target.getAttribute('data-d');if(d)presetDl(+d)});
+['dlDesde','dlHasta'].forEach(function(id){$(id).addEventListener('change',estimar)});
+Array.prototype.forEach.call(document.querySelectorAll('input[name=dlTipo]'),function(r){r.addEventListener('change',estimar)});
+function tipoDl(){var r=document.querySelector('input[name=dlTipo]:checked');return r?r.value:'mediciones'}
+function estimar(){
+  var a=deFecha($('dlDesde').value),b=deFecha($('dlHasta').value,true);
+  if(!isFinite(a)||!isFinite(b)||b<a){$('dlEst').textContent='Elija «Desde» y «Hasta» (Hasta igual o posterior a Desde).';$('dlBtn').disabled=true;return}
+  $('dlBtn').disabled=false;
+  var iv=(A.cfg&&A.cfg.intervalo_min)||10,filas=Math.round((b-a)/(iv*MIN));
+  $('dlEst').textContent=tipoDl()==='eventos'?'Del '+fdt(a)+' al '+fdt(b)+'.':'Del '+fdt(a)+' al '+fdt(b)+': unos '+filas.toLocaleString('es-PY')+' registros de mediciones (aprox. '+Math.max(1,Math.round(filas*150/1024)).toLocaleString('es-PY')+' kB).';
+}
+$('dlBtn').addEventListener('click',function(){
+  var a=deFecha($('dlDesde').value),b=deFecha($('dlHasta').value,true),t=tipoDl();
+  var tipos=t==='ambos'?['mediciones','eventos']:[t];
+  $('dlBtn').disabled=true;$('dlMsg').textContent='';
+  var cadena=Promise.resolve();
+  tipos.forEach(function(tp){cadena=cadena.then(function(){
+    var q='/api/csv?desde='+encodeURIComponent(aParam(a))+'&hasta='+encodeURIComponent(aParam(b))+'&tipo='+tp;
+    $('dlEst').textContent='Descargando '+tp+'…';
+    return api('GET',q,undefined,{blob:true,espera:600000,avance:function(n){$('dlEst').textContent='Descargando '+tp+': '+Math.round(n/1024).toLocaleString('es-PY')+' kB'}}).then(function(r){
+      if(r.status!==200)throw new Error(mensaje(r,'El tablero rechazó la descarga ('+r.status+').'));
+      var nombre=(A.demo?'DEMO_':'')+'PRES-ESP32_'+tp+'_'+fecha(a)+'_a_'+fecha(b)+'.csv';
+      if(r.blob){var u=URL.createObjectURL(r.blob),x=document.createElement('a');x.href=u;x.download=nombre;document.body.appendChild(x);x.click();x.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)}
+      else H.bajar(r.text,nombre);
+    });
+  })});
+  cadena.then(function(){$('dlBtn').disabled=false;estimar();toast('Descarga terminada.')},function(e){$('dlBtn').disabled=false;estimar();$('dlMsg').textContent='No se pudo descargar: '+e.message+' Puede volver a intentar; los datos del tablero no se afectan.'});
+});
+
+/* ---------- AJUSTES (configuración) ---------- */
+function entrarConfig(){
+  api('GET','/api/config').then(function(r){if(r.status!==200){$('cfgList').innerHTML='<p class="err">'+esc(mensaje(r,'No se pudo leer la configuración.'))+'</p>';return}A.cfg=r.data;pintarConfig()},function(e){$('cfgList').innerHTML='<p class="err">Sin conexión con el tablero.</p>'});
+  cargarHistCambios();
+  $('diagT').hidden=!tiene('equipo');
+  if(tiene('equipo'))api('GET','/api/diagnostico').then(function(r){if(r.status===200&&r.data)$('diag').tBodies[0].innerHTML=r.data.filas.map(function(f){return'<tr><td>'+esc(f[0])+'</td><td><b>'+esc(f[1])+'</b></td></tr>'}).join('')},function(){});
+  relojes();
+}
+function relojes(){
+  if(A.pagina!=='configuracion')return;
+  $('hTab').textContent=A.okAt?fdt(ahoraTablero())+':'+p2(partes(ahoraTablero()).s):'—';
+  var d=new Date();$('hDis').textContent=p2(d.getDate())+'/'+p2(d.getMonth()+1)+'/'+d.getFullYear()+' '+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds());
+  setTimeout(relojes,1000);
+}
+function valorTxt(p,v){return v===null||v===undefined||v===''?'Desactivado':(p.decimales===0?String(v):nf(v,p.decimales==null?2:p.decimales))+' '+p.unidad}
+function pintarConfig(){
+  var c=A.cfg;
+  var pd=c.pendiente;
+  $('cfgPend').innerHTML=pd?'<div class="pend"><b>Cambio esperando confirmación con PIN en el tablero</b><br>'+
+    pd.cambios.map(function(x){var p=c.parametros.filter(function(q){return q.id===x.id})[0]||{nombre:x.id,unidad:''};return esc(p.nombre)+': '+esc(valorTxt(p,x.antes))+' → <b>'+esc(valorTxt(p,x.despues))+'</b>'}).join('<br>')+
+    '<br><span class="mute">Cargado por '+esc(pd.usuario)+'. Vence a las '+fhms(pd.vence_ms).slice(0,5)+' si nadie lo confirma.</span><div class="row" style="margin-top:8px"><button type="button" class="danger" id="pendCancel">Cancelar este cambio</button></div></div>':'';
+  if(pd)$('pendCancel').addEventListener('click',function(){dialogo('Cancelar el cambio pendiente','<p>Los valores actuales del tablero no cambian.</p>',function(){return api('DELETE','/api/config/pendiente').then(function(r){if(r.status!==200)throw new Error(mensaje(r,'No se pudo cancelar.'));toast('Cambio cancelado.');entrarConfig()})},'Cancelar el cambio')});
+  $('cfgList').innerHTML=c.parametros.map(function(p,i){
+    return'<div class="param"><div><div class="nm">'+esc(p.nombre)+(p.critico?' <span class="tag">se confirma con PIN</span>':'')+'</div>'+
+      '<div class="cur">'+esc(valorTxt(p,p.valor))+'</div>'+
+      '<div class="rg">Rango permitido: '+esc(nf(p.min,p.decimales))+' a '+esc(nf(p.max,p.decimales))+' '+esc(p.unidad)+(p.puede_desactivar?' o vacío para desactivar':'')+(p.ayuda?'. '+esc(p.ayuda):'')+'</div></div>'+
+      '<div class="ed"><input type="number" inputmode="decimal" step="'+(p.paso||'any')+'" min="'+p.min+'" max="'+p.max+'" data-i="'+i+'" aria-label="Nuevo valor de '+esc(p.nombre)+'" placeholder="nuevo"><button type="button" data-i="'+i+'"'+(pd&&p.critico?' disabled title="Hay un cambio pendiente"':'')+'>Cambiar</button></div></div>';
+  }).join('');
+  $('wActual').textContent=c.wifi&&c.wifi.ssid?c.wifi.ssid:'—';
+}
+$('cfgList').addEventListener('click',function(e){
+  var i=e.target.tagName==='BUTTON'?e.target.getAttribute('data-i'):null;if(i==null)return;
+  var p=A.cfg.parametros[+i],inp=document.querySelector('#cfgList input[data-i="'+i+'"]'),s=inp.value.trim();
+  var v=s===''?null:parseFloat(s.replace(',','.'));
+  if(v===null&&!p.puede_desactivar){toast('Escriba el valor nuevo.');inp.focus();return}
+  if(v!==null&&(!isFinite(v)||v<p.min||v>p.max)){toast('Fuera del rango permitido: '+nf(p.min,p.decimales)+' a '+nf(p.max,p.decimales)+' '+p.unidad+'.');inp.focus();return}
+  if(v===p.valor){toast('Es el mismo valor que ya tiene.');return}
+  dialogo('Confirmar cambio',
+    '<p><b>'+esc(p.nombre)+'</b></p><div class="cmp"><span>Antes</span><b>'+esc(valorTxt(p,p.valor))+'</b><span>Ahora</span><b>'+esc(valorTxt(p,v))+'</b></div>'+
+    (p.critico?'<p>Este cambio afecta la alarma. Quedará <b>pendiente</b> hasta que alguien lo confirme con el PIN en la pantalla del tablero, dentro de 10 minutos.</p>':'<p>Se aplica al confirmar y queda registrado con su usuario.</p>'),
+    function(){var ch={};ch[p.id]=v;return api('POST','/api/config',{version:A.cfg.version,cambios:ch}).then(function(r){
+      if(r.status===409){entrarConfig();throw new Error('Otra persona cambió la configuración mientras tanto (desde la web o el tablero). Se recargaron los valores: revise y vuelva a intentar.')}
+      if(r.status===202){toast('Cambio cargado. Confírmelo con el PIN en el tablero.');entrarConfig();return}
+      if(r.status!==200)throw new Error(mensaje(r,'El tablero rechazó el cambio ('+r.status+').'));
+      toast('Cambio aplicado.');entrarConfig();
+    })},'Confirmar cambio');
+});
+function cambioHora(epoch,fuente){
+  dialogo('Ajustar fecha y hora','<div class="cmp"><span>Antes</span><b>'+fdt(ahoraTablero())+'</b><span>Ahora</span><b>'+fdt(epoch)+'</b></div><p>Los registros guardados no cambian de hora. El ajuste queda registrado.</p>',
+    function(){return api('POST','/api/hora',{epoch_ms:fuente==='navegador'?Date.now():epoch,fuente:fuente}).then(function(r){if(r.status!==200)throw new Error(mensaje(r,'No se pudo ajustar la hora.'));toast('Hora ajustada.');cargarHistCambios()})},'Ajustar hora');
+}
+$('hUsar').addEventListener('click',function(){cambioHora(Date.now(),'navegador')});
+$('hManBtn').addEventListener('click',function(){var t=deLocal($('hMan').value);if(!isFinite(t)){toast('Elija la fecha y la hora.');return}cambioHora(t,'manual')});
+$('fWifi').addEventListener('submit',function(e){
+  e.preventDefault();var ssid=$('wSsid').value.trim(),cl=$('wClave').value;
+  if(!ssid){toast('Escriba el nombre de la red.');return}
+  if(cl&&cl.length<8){toast('La contraseña de una red WiFi tiene al menos 8 caracteres.');return}
+  dialogo('Cambiar la red WiFi','<div class="cmp"><span>Antes</span><b>'+esc(A.cfg&&A.cfg.wifi&&A.cfg.wifi.ssid||'—')+'</b><span>Ahora</span><b>'+esc(ssid)+'</b></div><p>El tablero intentará conectarse a la red nueva. Si no lo logra en 2 minutos, vuelve a la anterior. Esta página puede perder la conexión: búsquela en la red nueva.</p>',
+    function(){return api('POST','/api/wifi',{ssid:ssid,clave:cl}).then(function(r){if(r.status!==202&&r.status!==200)throw new Error(mensaje(r,'No se pudo cambiar la red.'));$('fWifi').reset();toast('El tablero está cambiando de red.')})},'Cambiar red');
+});
+function leerEventos(txt){
+  var ls=(txt||'').replace(/^\uFEFF/,'').split(/\r?\n/).filter(function(l){return l.trim()});if(!ls.length)return[];
+  var c=ls[0].split(';').map(function(x){return x.trim().toLowerCase()});
+  return ls.slice(1).map(function(l){var f=l.split(';'),o={};c.forEach(function(k,i){o[k]=f[i]||''});var t=H.ptime(o.fecha_hora);o.t=t?t.t:NaN;return o});
+}
+function cargarHistCambios(){
+  var b=ahoraTablero(),q='?desde='+encodeURIComponent(aParam(b-90*DIA))+'&hasta='+encodeURIComponent(aParam(b+DIA));
+  api('GET','/api/eventos'+q).then(function(r){
+    if(r.status!==200)return;
+    var L=leerEventos(r.text).filter(function(e){return/^(CONFIG|HORA_AJUSTADA|WIFI|USUARIO|CLAVE)$/.test(e.tipo)}).reverse().slice(0,100);
+    $('cfgHist').tBodies[0].innerHTML=L.length?L.map(function(e){return'<tr><td>'+(isFinite(e.t)?fdt(e.t):'—')+'</td><td>'+esc(e.usuario||'—')+'</td><td>'+esc(H.evName(e.tipo))+': '+esc(e.detalle)+'</td></tr>'}).join(''):'<tr><td colspan="3" class="mute">Sin cambios en los últimos 90 días.</td></tr>';
+  },function(){});
+}
+
+/* ---------- USUARIOS ---------- */
+function entrarUsuarios(){
+  $('uAdmin').hidden=!puede('admin');
+  if(puede('admin'))cargarUsuarios();
+}
+$('fMiClave').addEventListener('submit',function(e){
+  e.preventDefault();
+  var a=$('mActual').value,n=$('mNueva').value,v=validarNueva(a,n,$('mNueva2').value,A.s.usuario);
+  $('mErr').textContent=v;if(v)return;
+  cambiarClave(a,n,$('mErr'),function(){$('fMiClave').reset();toast('Contraseña cambiada. Se cerraron sus otras sesiones.')});
+});
+function claveTemporal(){var c='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(12),s='';crypto.getRandomValues(r);for(var i=0;i<12;i++)s+=c[r[i]%c.length];return s}
+function cargarUsuarios(){
+  api('GET','/api/usuarios').then(function(r){
+    if(r.status!==200)return;
+    var U=r.data.usuarios;A.usuarios=U;
+    $('uTab').tBodies[0].innerHTML=U.map(function(u,i){
+      var yo=u.usuario===A.s.usuario;
+      if(NUBE)return'<tr><td><b>'+esc(u.usuario)+'</b>'+(yo?' (usted)':'')+(u.nombre?'<br><span class="mute">'+esc(u.nombre)+'</span>':'')+'</td><td>'+(u.perfil?esc(PERFIL_TXT[u.perfil]||u.perfil):'<span class="tag r">Sin acceso</span>')+'</td><td>'+(!u.perfil?'—':u.activo?(u.debe_cambiar?'Debe cambiar la contraseña':'Activo'):'<span class="tag r">Desactivado</span>')+'</td>'+
+        '<td>'+(u.ultimo_ingreso_ms?fdt(u.ultimo_ingreso_ms):'Nunca')+'</td><td>—</td>'+
+        '<td><div class="row"><button type="button" data-u="'+i+'" data-a="perfil"'+(yo?' disabled':'')+'>'+(u.perfil?'Perfil':'Dar acceso')+'</button>'+(u.perfil?'<button type="button" data-u="'+i+'" data-a="activo"'+(yo?' disabled':'')+'>'+(u.activo?'Desactivar':'Activar')+'</button><button type="button" data-u="'+i+'" data-a="exigir"'+(yo||u.debe_cambiar?' disabled':'')+'>Exigir cambio de contraseña</button>':'')+'</div></td></tr>';
+      return'<tr><td><b>'+esc(u.usuario)+'</b>'+(yo?' (usted)':'')+'</td><td>'+esc(PERFIL_TXT[u.perfil]||u.perfil)+'</td><td>'+(u.activo?(u.debe_cambiar?'Debe cambiar la contraseña':'Activo'):'<span class="tag r">Desactivado</span>')+(u.bloqueado_s>0?' · <span class="tag r">bloqueado</span>':'')+'</td>'+
+        '<td>'+(u.ultimo_ingreso_ms?fdt(u.ultimo_ingreso_ms):'Nunca')+'</td><td>'+u.sesiones+'</td>'+
+        '<td><div class="row"><button type="button" data-u="'+i+'" data-a="clave">Contraseña temporal</button><button type="button" data-u="'+i+'" data-a="perfil"'+(yo?' disabled':'')+'>Perfil</button>'+
+        '<button type="button" data-u="'+i+'" data-a="activo"'+(yo?' disabled':'')+'>'+(u.activo?'Desactivar':'Activar')+'</button><button type="button" data-u="'+i+'" data-a="sesiones"'+(u.sesiones?'':' disabled')+'>Cerrar sesiones</button>'+
+        '<button type="button" class="danger" data-u="'+i+'" data-a="borrar"'+(yo?' disabled':'')+'>Borrar</button></div></td></tr>';
+    }).join('');
+    $('uNuevo').disabled=!NUBE&&U.length>=10;
+  },function(){});
+}
+function okU(r,msg){if(r.status!==200&&r.status!==201)throw new Error(mensaje(r,'El tablero rechazó la acción ('+r.status+').'));toast(msg);cargarUsuarios()}
+var SEL_PERFIL='<label class="f">Perfil<select id="dPerfil"><option value="consulta">Consulta: ve presión e histórico</option><option value="descarga">Descarga: además baja datos</option><option value="admin">Administrador: todo</option></select></label>';
+$('uTab').addEventListener('click',function(e){
+  var b=e.target.closest?e.target.closest('button'):e.target,i=b&&b.getAttribute('data-u');if(i==null)return;
+  var u=A.usuarios[+i],ac=b.getAttribute('data-a'),ru='/api/usuarios/'+encodeURIComponent(u.usuario);
+  if(ac==='clave'){var t=claveTemporal();
+    dialogo('Contraseña temporal para '+u.usuario,'<label class="f">Contraseña temporal<input id="dClave" value="'+t+'" autocomplete="off"></label><p>Désela en persona. Al entrar deberá cambiarla. Se cierran sus sesiones abiertas.</p>',
+      function(){var c=$('dClave').value;if(c.length<10)throw new Error('Al menos 10 caracteres.');return api('PUT',ru,{clave_temporal:c}).then(function(r){okU(r,'Contraseña temporal asignada.')})},'Asignar')}
+  if(ac==='perfil'){dialogo('Perfil de '+u.usuario,SEL_PERFIL,function(){var p=$('dPerfil').value;return api('PUT',ru,{perfil:p}).then(function(r){okU(r,'Perfil cambiado.')})},'Guardar');$('dPerfil').value=u.perfil||'consulta'}
+  if(ac==='exigir')dialogo('Exigir cambio de contraseña a '+u.usuario,'<p>Úselo después de ponerle una contraseña temporal en el panel de Supabase (Authentication &gt; Users). Hasta que la cambie no verá ningún dato.</p>',function(){return api('PUT',ru,{exigir_cambio:true}).then(function(r){okU(r,'Deberá cambiar la contraseña al entrar.')})},'Exigir cambio');
+  if(ac==='activo')dialogo((u.activo?'Desactivar a ':'Activar a ')+u.usuario,u.activo?'<p>No podrá ingresar hasta que lo active de nuevo. Se cierran sus sesiones.</p>':'<p>Podrá volver a ingresar con su contraseña.</p>',function(){return api('PUT',ru,{activo:!u.activo}).then(function(r){okU(r,u.activo?'Usuario desactivado.':'Usuario activado.')})},u.activo?'Desactivar':'Activar');
+  if(ac==='sesiones')dialogo('Cerrar sesiones de '+u.usuario,'<p>Tendrá que volver a ingresar.</p>',function(){return api('DELETE','/api/sesiones?usuario='+encodeURIComponent(u.usuario)).then(function(r){okU(r,'Sesiones cerradas.')})},'Cerrar sesiones');
+  if(ac==='borrar')dialogo('Borrar a '+u.usuario,'<p>El usuario se elimina. Los registros y eventos que hizo se conservan con su nombre.</p>',function(){return api('DELETE',ru).then(function(r){okU(r,'Usuario borrado.')})},'Borrar');
+});
+$('uNuevo').addEventListener('click',function(){
+  if(NUBE){dialogo('Dar acceso a un correo','<label class="f">Correo (la cuenta ya debe existir en Supabase)<input id="dUsuario" type="email" autocomplete="off" autocapitalize="none"></label><label class="f">Nombre<input id="dNombre" autocomplete="off" maxlength="60"></label>'+SEL_PERFIL+'<p class="mute">Deberá cambiar la contraseña en su primer ingreso.</p>',
+    function(){var u=$('dUsuario').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u))throw new Error('Escriba un correo válido.');
+      return api('PUT','/api/usuarios/'+encodeURIComponent(u),{perfil:$('dPerfil').value,nombre:$('dNombre').value.trim(),activo:true}).then(function(r){okU(r,'Acceso dado.')})},'Dar acceso');
+    $('dPerfil').value='consulta';return}
+  var t=claveTemporal();
+  dialogo('Agregar usuario','<label class="f">Usuario (letras, números, punto o guion, 3 a 20)<input id="dUsuario" autocomplete="off" autocapitalize="none" maxlength="20"></label>'+SEL_PERFIL+'<label class="f">Contraseña temporal<input id="dClave" value="'+t+'" autocomplete="off"></label><p class="mute">Deberá cambiarla en su primer ingreso.</p>',
+    function(){var u=$('dUsuario').value.trim();if(!/^[A-Za-z0-9._-]{3,20}$/.test(u))throw new Error('Usuario no válido: use de 3 a 20 letras, números, punto o guion.');if($('dClave').value.length<10)throw new Error('La contraseña temporal debe tener al menos 10 caracteres.');
+      return api('POST','/api/usuarios',{usuario:u,perfil:$('dPerfil').value,clave_temporal:$('dClave').value}).then(function(r){okU(r,'Usuario agregado.')})},'Agregar');
+  $('dPerfil').value='consulta';
+});
+$('uCerrarTodas').addEventListener('click',function(){dialogo('Cerrar sesiones','<p>Se cierran las sesiones de todos los usuarios, menos la suya.</p>',function(){return api('DELETE','/api/sesiones').then(function(r){okU(r,'Sesiones cerradas.')})},'Cerrar todas')});
+
+/* ---------- controles del modo demostración ---------- */
+function demoControles(){
+  $('demoCtl').innerHTML=' <label style="font-weight:400">Simular: <select id="demoSim" style="min-height:36px;color:#10131a;background:#fff"><option value="NORMAL">Normal</option><option value="PREAVISO">Preaviso</option><option value="ALARMA">Alarma</option><option value="FALLA_SENSOR">Falla del sensor</option><option value="SIN_CONEXION">Sin conexión</option><option value="DATO_VIEJO">Dato sin actualizar</option><option value="SD">Tarjeta sin guardar</option></select></label> <button type="button" id="demoPin" style="min-height:36px;background:#fff;color:#10131a">Confirmar PIN en el tablero</button>';
+  $('demoSim').addEventListener('change',function(){Demo.simular(this.value)});
+  $('demoPin').addEventListener('click',function(){var r=Demo.confirmarPin();toast(r);if(A.pagina==='configuracion')entrarConfig()});
+}
+
+arrancar();
+})();
+
+</script>
+</body>
+</html>
