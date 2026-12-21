@@ -869,9 +869,8 @@ function datosDemo(fin,dias){
       if(inAl)sa++;
     }
     var k=stamp(t).slice(0,10);if(!dias_[k])dias_[k]=[];
-    var hh=((t+OFF*MIN)%D)/H;
-    if(nv)dias_[k].push(filaCSV([stamp(t),seq++,600,fmt(mn),fmt(mx),fmt(sum/nv),fmt(lastp),fmt(4+sum/nv),600,nv,sb,sa,fmt(um),fmt(pv),inAl?'ALARMA':'NORMAL',fmt(31+6*Math.sin((hh-9)/24*2*Math.PI),1),Math.round(45+8*rnd()),1,'OK']));
-    else dias_[k].push(filaCSV([stamp(t),seq++,600,'','','','','',600,0,0,600,fmt(um),fmt(pv),'FALLA_SENSOR',fmt(30,1),48,1,'OK']));
+    if(nv)dias_[k].push(filaCSV([stamp(t),seq++,600,fmt(mn),fmt(mx),fmt(sum/nv),fmt(lastp),fmt(4+sum/nv),600,nv,sb,sa,fmt(um),fmt(pv),inAl?'ALARMA':'NORMAL','','',1,'OK']));
+    else dias_[k].push(filaCSV([stamp(t),seq++,600,'','','','','',600,0,0,600,fmt(um),fmt(pv),'FALLA_SENSOR','','',1,'OK']));
   }
   ev.push([stamp(sensA+3000),0,'FALLA_SENSOR','Corriente 2,1 mA: lazo abierto','2,1','']);
   ev.push([stamp(sensB+2000),0,'NORMALIZA','Señal del sensor restablecida','','']);
