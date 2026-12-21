@@ -330,7 +330,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <details><summary>¿Puedo borrar o corregir datos?</summary>
     <p>No. El histórico no se puede modificar ni borrar desde la web, para que los registros sean confiables. Solo se cambian los ajustes, y cada cambio queda registrado.</p></details>
   <details><summary>Olvidé mi contraseña</summary>
-    <p>Pida una contraseña temporal al administrador. El administrador recupera la suya en el tablero, con el PIN.</p></details>
+    <p id="faqOlvide">Pida una contraseña temporal al administrador. El administrador recupera la suya en el tablero, con el PIN.</p></details>
   <details><summary>¿Desde internet se puede cambiar algo del tablero?</summary>
     <p>No. Por internet solo se mira y se descarga. Los límites, la hora y el WiFi se cambian en la planta, y los límites de alarma además se confirman con el PIN en el tablero.</p></details>
   <details><summary>La página dice «Sin conexión con el tablero»</summary>
@@ -1098,14 +1098,24 @@ function rpc(nombre,args,espera){
     return r.data;
   });
 }
+/* Una sola renovación a la vez: Supabase cambia el pase de renovación en cada uso y,
+   si se usa uno viejo, puede cerrar la sesión entera. */
+var renovando=null;
 function pase(){
   if(!S)return Promise.reject({fin:true});
   if(Date.now()<S.exp_ms-5*60000)return Promise.resolve(S.access);
-  return pedir('POST','/auth/v1/token?grant_type=refresh_token',{refresh_token:S.refresh}).then(function(r){
+  if(renovando)return renovando;
+  var usado=S.refresh;
+  renovando=pedir('POST','/auth/v1/token?grant_type=refresh_token',{refresh_token:usado}).then(function(r){
+    renovando=null;
+    if(!S||S.refresh!==usado)throw{fin:true};               /* se cerró mientras tanto */
     if(r.status!==200||!r.data||!r.data.access_token){cerrarLocal();throw{fin:true}}
     tomar(r.data);return S.access;
-  });
+  },function(e){renovando=null;throw e});
+  return renovando;
 }
+/* Cierra solo la sesión de este navegador (no las del mismo usuario en otros equipos). */
+function salir(tok){return pedir('POST','/auth/v1/logout?scope=local',{},tok)}
 function tomar(d){
   var ahora=Date.now();
   S={access:d.access_token,refresh:d.refresh_token,exp_ms:ahora+(d.expires_in||3600)*1000,
@@ -1118,7 +1128,7 @@ function vigente(auto){
   if(!S)return false;
   var ahora=Date.now();
   if(ahora-S.uso_ms>INACTIVIDAD||ahora-S.inicio_ms>MAXIMO){
-    var tok=S.access;cerrarLocal();pedir('POST','/auth/v1/logout',{},tok).then(null,function(){});return false;
+    var tok=S.access;cerrarLocal();salir(tok).then(null,function(){});return false;
   }
   if(!auto){S.uso_ms=ahora;guardar()}
   return true;
@@ -1166,7 +1176,7 @@ function ingresar(c){
     if(r.status!==200||!r.data||!r.data.access_token)return err(401,'Correo o contraseña incorrectos.');
     S=null;tomar(r.data);
     return armarSesion().then(function(s){return resp(200,s)},function(e){
-      var tok=S&&S.access;cerrarLocal();if(tok)pedir('POST','/auth/v1/logout',{},tok).then(null,function(){});
+      var tok=S&&S.access;cerrarLocal();if(tok)salir(tok).then(null,function(){});
       return err(e.status||403,e.message);
     });
   });
@@ -1177,7 +1187,8 @@ function cambiarClave(c){
   /* comprobar la actual volviendo a ingresar */
   return pedir('POST','/auth/v1/token?grant_type=password',{email:S.email,password:c.actual||''}).then(function(r){
     if(r.status!==200||!r.data||!r.data.access_token)return err(400,'La contraseña actual no es correcta.');
-    var inicio=S.inicio_ms;tomar(r.data);S.inicio_ms=inicio;guardar();
+    var inicio=S.inicio_ms,viejo=S.access;tomar(r.data);S.inicio_ms=inicio;guardar();
+    salir(viejo).then(null,function(){});   /* la comprobación abrió una sesión nueva: se cierra la anterior */
     return pedir('PUT','/auth/v1/user',{password:nueva},S.access).then(function(u){
       if(u.status!==200){
         var cod=u.data&&(u.data.error_code||u.data.code);
@@ -1260,7 +1271,7 @@ function peticion(metodo,ruta,cuerpo,op){
   var p;
   switch(clave){
     case'GET /api/sesion':p=armarSesion().then(function(s){return resp(200,s)});break;
-    case'DELETE /api/sesion':var tok=S.access;cerrarLocal();p=pedir('POST','/auth/v1/logout',{},tok).then(function(){return resp(200,{ok:true})},function(){return resp(200,{ok:true})});break;
+    case'DELETE /api/sesion':var tok=S.access;cerrarLocal();p=salir(tok).then(function(){return resp(200,{ok:true})},function(){return resp(200,{ok:true})});break;
     case'POST /api/clave':p=cambiarClave(cuerpo||{});break;
     case'GET /api/actual':p=actual();break;
     case'GET /api/ultima_hora':p=ultimaHora();break;
@@ -1428,7 +1439,7 @@ function prepararNube(){
   $('iUsuario').type='email';$('iUsuario').setAttribute('autocomplete','email');
   $('iUsuario').parentNode.firstChild.textContent='Correo';
   var d=$('demoBox');if(d)d.parentNode.removeChild(d);
-  $('olvide').innerHTML='<p>Pida al administrador que le asigne una contraseña temporal.</p><p>Los ajustes del tablero no se pueden cambiar desde internet: se cambian en la planta.</p>';
+  $('olvide').innerHTML='<p>Pida al administrador que le ponga una contraseña temporal. Al entrar con ella, la página le pide elegir una nueva.</p>'+'<p><b>Si usted es el administrador</b>, póngase usted mismo una temporal desde el panel de Supabase: entre a supabase.com, abra el proyecto, vaya a <b>SQL Editor</b> y ejecute:</p>'+'<p><code>select pres_clave_temporal(\'su@correo\', \'UnaTemporal2026\');</code></p>'+'<p>Los ajustes del tablero no se pueden cambiar desde internet: se cambian en la planta.</p>';$('faqOlvide').innerHTML=$('olvide').innerHTML;
   $('uNuevo').textContent='Dar acceso a un correo';$('uCerrarTodas').hidden=true;
   $('uNota').textContent='Los usuarios de internet son distintos de los del tablero. La cuenta (correo y contraseña) se crea en el panel de Supabase, en Authentication > Users; aquí se le da el perfil. Desactivar a alguien le corta el acceso al instante.';
 }
