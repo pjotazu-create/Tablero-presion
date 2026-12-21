@@ -269,6 +269,18 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       </form>
     </div>
   </div>
+  <div class="card" id="nubeCard">
+    <h3>Envío a internet</h3>
+    <p>Situación: <b id="nSit">—</b></p>
+    <p class="mute" id="nDet"></p>
+    <form id="fNube">
+      <label class="f"><span><input type="checkbox" id="nActivo"> Enviar los datos al servidor de internet</span></label>
+      <label class="f">Nombre del tablero en el servidor<input id="nEquipo" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="PRES-01"></label>
+      <label class="f">Clave del tablero<span class="pw"><input id="nClave" type="password" autocomplete="off" maxlength="64" placeholder="(sin cambios)"><button type="button" id="nVer">Mostrar</button></span></label>
+      <p class="mute">La clave la da el administrador del servidor (pres_nuevo_equipo). Se guarda en el tablero y nunca se vuelve a mostrar. Dejela vacía para conservar la actual. El tablero solo envía datos: desde internet no se puede cambiar nada aquí.</p>
+      <button type="submit">Guardar</button>
+    </form>
+  </div>
   <h3>Historial de cambios</h3>
   <div class="scroll"><table class="stack" id="cfgHist"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Cambio</th></tr></thead><tbody></tbody></table></div>
   <h3 id="diagT">Diagnóstico del equipo</h3>
@@ -358,7 +370,8 @@ var EVN={ALARMA:'Alarma por baja presión',NORMALIZA:'Presión restablecida',FAL
   SILENCIO:'Alarma silenciada',PRUEBA:'Prueba de alarma',CORTE_RED:'Corte de energía',RED_OK:'Energía restablecida',BATERIA_BAJA:'Batería baja',
   REINICIO:'Reinicio del equipo',CONFIG:'Cambio de configuración',HORA_AJUSTADA:'Ajuste de fecha y hora',SD_ERROR:'No se están guardando los datos',
   DESCARGA:'Descarga de datos',SESION:'Ingreso a la web',BLOQUEO:'Usuario bloqueado por intentos',ACCESO_DENEGADO:'Acceso rechazado',
-  REGISTRO_PERDIDO:'Mediciones perdidas',USUARIO:'Cambio de usuarios',CLAVE:'Cambio de contraseña',WIFI:'Cambio de WiFi'};
+  REGISTRO_PERDIDO:'Mediciones perdidas',USUARIO:'Cambio de usuarios',CLAVE:'Cambio de contraseña',WIFI:'Cambio de WiFi',
+  CONFIG_NUBE:'Envío a internet',NUBE_OK:'Envío a internet restablecido',NUBE_FALLA:'Sin envío a internet',NUBE_CLAVE:'Internet: clave del tablero rechazada',NUBE_RECHAZO:'Internet: filas no guardadas',NUBE_SEQ_REINICIO:'Internet: envío detenido'};
 var EV_BAD=/^(ALARMA|FALLA|SD_ERROR|CORTE_RED|BATERIA|REGISTRO_PERDIDO|BLOQUEO)/,EV_OK=/^(NORMALIZA|RED_OK)/;
 var HM='fecha_hora;seq;intervalo_s;p_min_bar;p_max_bar;p_prom_bar;p_ultima_bar;i_prom_mA;muestras;validas;s_bajo_umbral;s_alarma;umbral_bar;preaviso_bar;estado;t_int_C;hr_int;red;bateria;crc32';
 var HE='fecha_hora;seq;tipo;detalle;valor;usuario;crc32';
@@ -971,6 +984,20 @@ window.PERMISOS=[
 {
 "metodo": "POST",
 "ruta": "/api/wifi",
+"perfil": "admin",
+"csrf": true,
+"capacidad": "config"
+},
+{
+"metodo": "GET",
+"ruta": "/api/nube",
+"perfil": "admin",
+"csrf": false,
+"capacidad": "config"
+},
+{
+"metodo": "POST",
+"ruta": "/api/nube",
 "perfil": "admin",
 "csrf": true,
 "capacidad": "config"
@@ -1626,6 +1653,7 @@ $('dlBtn').addEventListener('click',function(){
 function entrarConfig(){
   api('GET','/api/config').then(function(r){if(r.status!==200){$('cfgList').innerHTML='<p class="err">'+esc(mensaje(r,'No se pudo leer la configuración.'))+'</p>';return}A.cfg=r.data;pintarConfig()},function(e){$('cfgList').innerHTML='<p class="err">Sin conexión con el tablero.</p>'});
   cargarHistCambios();
+  cargarNube();
   $('diagT').hidden=!tiene('equipo');
   if(tiene('equipo'))api('GET','/api/diagnostico').then(function(r){if(r.status===200&&r.data)$('diag').tBodies[0].innerHTML=r.data.filas.map(function(f){return'<tr><td>'+esc(f[0])+'</td><td><b>'+esc(f[1])+'</b></td></tr>'}).join('')},function(){});
   relojes();
@@ -1675,6 +1703,32 @@ function cambioHora(epoch,fuente){
 }
 $('hUsar').addEventListener('click',function(){cambioHora(Date.now(),'navegador')});
 $('hManBtn').addEventListener('click',function(){var t=deLocal($('hMan').value);if(!isFinite(t)){toast('Elija la fecha y la hora.');return}cambioHora(t,'manual')});
+/* envío a internet: el tablero solo envía; la clave nunca vuelve a la página */
+var NSIT={apagado:['Apagado',''],sin_red:['Sin WiFi','warn'],enviando:['Enviando','ok'],falla:['Sin conexión con el servidor: reintentando','warn'],clave_mala:['El servidor rechaza el nombre o la clave','bad'],detenido:['Detenido: numeración de registros inconsistente','bad']};
+function cargarNube(){
+  api('GET','/api/nube').then(function(r){
+    if(r.status!==200||!r.data){$('nubeCard').hidden=true;return}
+    var d=r.data,s=NSIT[d.situacion]||[d.situacion,''];$('nubeCard').hidden=false;
+    $('nSit').textContent=s[0];$('nSit').className=s[1]==='bad'?'err':'';
+    var det=[];
+    if(d.ultimo_ok_ms)det.push('Último envío confirmado: '+fdt(d.ultimo_ok_ms)+'.');else if(d.activo)det.push('Todavía no hubo un envío confirmado.');
+    if(d.pendientes_mediciones||d.pendientes_eventos)det.push('Pendientes de enviar: '+(d.pendientes_mediciones||0)+' mediciones y '+(d.pendientes_eventos||0)+' eventos (quedan guardados en la microSD).');
+    if(d.ultimo_error)det.push(d.ultimo_error);
+    if(d.ultimo_ok_ms&&Math.abs(d.desfase_reloj_s||0)>120)det.push('El reloj del tablero difiere '+Math.round(d.desfase_reloj_s/60)+' min de la hora del servidor: revise la hora.');
+    $('nDet').textContent=det.join(' ');
+    $('nActivo').checked=!!d.activo;$('nEquipo').value=d.equipo||'';$('nClave').value='';
+    $('nClave').placeholder=d.hay_clave?'(guardada; vacía = sin cambios)':'(todavía no hay clave)';
+  },function(){$('nubeCard').hidden=true});
+}
+$('nVer').addEventListener('click',function(){var i=$('nClave'),ver=i.type==='password';i.type=ver?'text':'password';this.textContent=ver?'Ocultar':'Mostrar'});
+$('fNube').addEventListener('submit',function(e){
+  e.preventDefault();
+  var act=$('nActivo').checked,eq=$('nEquipo').value.trim().toUpperCase(),cl=$('nClave').value.trim();
+  if(!/^[A-Z0-9-]{3,20}$/.test(eq)){toast('Nombre del tablero no válido: use de 3 a 20 letras, números o guion (por ejemplo PRES-01).');return}
+  if(cl&&(cl.length<16||/\s/.test(cl))){toast('La clave no parece correcta: cópiela completa, sin espacios.');return}
+  dialogo('Envío a internet','<p>'+(act?'Activar':'Desactivar')+' el envío como <b>'+esc(eq)+'</b>'+(cl?' con la clave nueva':'')+'.</p><p>Queda registrado con su usuario. La clave no se guarda en el registro.</p>',
+    function(){return api('POST','/api/nube',{activo:act,equipo:eq,clave:cl}).then(function(r){if(r.status!==200)throw new Error(mensaje(r,'No se pudo guardar.'));toast('Guardado.');cargarNube();cargarHistCambios()})},'Guardar');
+});
 $('fWifi').addEventListener('submit',function(e){
   e.preventDefault();var ssid=$('wSsid').value.trim(),cl=$('wClave').value;
   if(!ssid){toast('Escriba el nombre de la red.');return}
@@ -1691,7 +1745,7 @@ function cargarHistCambios(){
   var b=ahoraTablero(),q='?desde='+encodeURIComponent(aParam(b-90*DIA))+'&hasta='+encodeURIComponent(aParam(b+DIA));
   api('GET','/api/eventos'+q).then(function(r){
     if(r.status!==200)return;
-    var L=leerEventos(r.text).filter(function(e){return/^(CONFIG|HORA_AJUSTADA|WIFI|USUARIO|CLAVE)$/.test(e.tipo)}).reverse().slice(0,100);
+    var L=leerEventos(r.text).filter(function(e){return/^(CONFIG|CONFIG_NUBE|HORA_AJUSTADA|WIFI|USUARIO|CLAVE)$/.test(e.tipo)}).reverse().slice(0,100);
     $('cfgHist').tBodies[0].innerHTML=L.length?L.map(function(e){return'<tr><td>'+(isFinite(e.t)?fdt(e.t):'—')+'</td><td>'+esc(e.usuario||'—')+'</td><td>'+esc(H.evName(e.tipo))+': '+esc(e.detalle)+'</td></tr>'}).join(''):'<tr><td colspan="3" class="mute">Sin cambios en los últimos 90 días.</td></tr>';
   },function(){});
 }
