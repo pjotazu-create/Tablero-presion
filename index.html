@@ -31,6 +31,8 @@ button,select,input{font:inherit;font-size:16px;color:var(--ink)}
 button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer}
 button:hover{background:var(--soft)}
 button:disabled{opacity:.5;cursor:default}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;color:var(--ink);text-decoration:none}
+#dlListo{margin-top:10px}
 button.main{background:var(--blue);color:var(--bg);border-color:var(--blue);font-weight:600}
 button.danger{border-color:var(--red);color:var(--red)}
 button.big{min-height:56px;font-size:18px;width:100%}
@@ -239,6 +241,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <p id="dlEst" class="mute"></p>
     <button type="button" class="main big" id="dlBtn">Descargar CSV</button>
     <p id="dlMsg" class="err"></p>
+    <div id="dlListo" class="row" hidden></div>
   </div>
   <details><summary>¿Cómo abro el archivo en Excel?</summary>
     <p>Haga doble clic en el archivo. Si las columnas aparecen juntas, en Excel use <b>Datos › Desde texto/CSV</b>, elija el archivo y como delimitador «Punto y coma».</p>
@@ -1202,11 +1205,11 @@ function cambiarClave(c){
 function actual(){
   return rpc('pres_estado',EQ?{p_equipo:EQ}:{},8000).then(function(e){
     var srv=Date.parse(e.ahora_servidor);
-    if(!e.equipo||!e.recibido)return resp(200,{ahora_ms:srv,zona_min:ZONA_MIN,edad_ms:0,presion_bar:null,estado:'SIN_DATOS',limites:{},red:true,bateria:'OK',registro:{ok:true},avisos:e.equipo?[]:['No hay ningún tablero registrado en el servidor.']});
+    if(!e.equipo||!e.recibido)return resp(200,{ahora_ms:srv,servidor_ms:srv,zona_min:ZONA_MIN,edad_ms:0,presion_bar:null,estado:'SIN_DATOS',limites:{},red:true,bateria:'OK',registro:{ok:true},avisos:e.equipo?[]:['No hay ningún tablero registrado en el servidor.']});
     EQ=e.equipo;
     var d=e.datos||{},a={},k;for(k in d)a[k]=d[k];
     var rec=Date.parse(e.recibido),med=d.ahora_ms?d.ahora_ms-(d.edad_ms||0):(Date.parse(e.fecha_hora)||rec);
-    a.ahora_ms=med;a.edad_ms=Math.max(0,srv-rec)+(d.edad_ms||0);a.zona_min=isFinite(d.zona_min)?d.zona_min:ZONA_MIN;
+    a.ahora_ms=med;a.servidor_ms=srv;a.edad_ms=Math.max(0,srv-rec)+(d.edad_ms||0);a.zona_min=isFinite(d.zona_min)?d.zona_min:ZONA_MIN;
     if(typeof a.presion_bar==='string')a.presion_bar=parseFloat(a.presion_bar.replace(',','.'));
     if(!isFinite(a.presion_bar))a.presion_bar=null;
     a.limites=d.limites||{};a.pendiente=false;
@@ -1375,7 +1378,12 @@ function aParam(t){var p=partes(t);return p.y+'-'+p2(p.mo)+'-'+p2(p.d)+'T'+p2(p.
 function fecha(t){var p=partes(t);return p.y+'-'+p2(p.mo)+'-'+p2(p.d)}
 function deFecha(v,fin){var m=/^(\d{4})-(\d\d)-(\d\d)/.exec(v);if(!m)return NaN;return Date.UTC(+m[1],m[2]-1,+m[3],fin?23:0,fin?59:0)-zona()*MIN}
 function deLocal(v){var m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v);return m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])-zona()*MIN:NaN}
-function ahoraTablero(){return A.actual&&A.okAt?A.actual.ahora_ms+(Date.now()-A.okAt):Date.now()}
+/* Hora "de ahora" para los períodos (Hoy, 7 días…). En el tablero es su reloj. Por internet es la hora del
+   servidor: el último dato del tablero puede ser de hace días si estuvo sin conexión. */
+function ahoraTablero(){
+  if(!A.actual||!A.okAt)return Date.now();
+  return(isFinite(A.actual.servidor_ms)?A.actual.servidor_ms:A.actual.ahora_ms)+(Date.now()-A.okAt);
+}
 
 /* ---------- navegación ---------- */
 var PAGINAS=['inicio','historico','descargas','configuracion','usuarios','ayuda'];
@@ -1634,6 +1642,10 @@ function presetDl(d){var b=ahoraTablero();$('dlHasta').value=fecha(b);$('dlDesde
 $('dlPres').addEventListener('click',function(e){var d=e.target.getAttribute('data-d');if(d)presetDl(+d)});
 ['dlDesde','dlHasta'].forEach(function(id){$(id).addEventListener('change',estimar)});
 Array.prototype.forEach.call(document.querySelectorAll('input[name=dlTipo]'),function(r){r.addEventListener('change',estimar)});
+function limpiarListo(){
+  Array.prototype.forEach.call($('dlListo').querySelectorAll('a'),function(a){URL.revokeObjectURL(a.href)});
+  $('dlListo').innerHTML='';$('dlListo').hidden=true;
+}
 function tipoDl(){var r=document.querySelector('input[name=dlTipo]:checked');return r?r.value:'mediciones'}
 function estimar(){
   var a=deFecha($('dlDesde').value),b=deFecha($('dlHasta').value,true);
@@ -1646,6 +1658,7 @@ $('dlBtn').addEventListener('click',function(){
   var a=deFecha($('dlDesde').value),b=deFecha($('dlHasta').value,true),t=tipoDl();
   var tipos=t==='ambos'?['mediciones','eventos']:[t];
   $('dlBtn').disabled=true;$('dlMsg').textContent='';
+  limpiarListo();
   var cadena=Promise.resolve();
   tipos.forEach(function(tp){cadena=cadena.then(function(){
     var q='/api/csv?desde='+encodeURIComponent(aParam(a))+'&hasta='+encodeURIComponent(aParam(b))+'&tipo='+tp;
@@ -1653,8 +1666,11 @@ $('dlBtn').addEventListener('click',function(){
     return api('GET',q,undefined,{blob:true,espera:600000,avance:function(n){$('dlEst').textContent='Descargando '+tp+': '+Math.round(n/1024).toLocaleString('es-PY')+' kB'}}).then(function(r){
       if(r.status!==200)throw new Error(mensaje(r,'El tablero rechazó la descarga ('+r.status+').'));
       var nombre=(A.demo?'DEMO_':'')+'PRES-ESP32_'+tp+'_'+fecha(a)+'_a_'+fecha(b)+'.csv';
-      if(r.blob){var u=URL.createObjectURL(r.blob),x=document.createElement('a');x.href=u;x.download=nombre;document.body.appendChild(x);x.click();x.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)}
-      else H.bajar(r.text,nombre);
+      var blob=r.blob||new Blob(['\uFEFF'+r.text],{type:'text/csv;charset=utf-8'});
+      var u=URL.createObjectURL(blob),x=document.createElement('a');x.href=u;x.download=nombre;document.body.appendChild(x);x.click();x.remove();
+      /* Algunos celulares no guardan el archivo si la descarga no sale de un toque directo: queda un botón para guardarlo. */
+      var g=document.createElement('a');g.href=u;g.download=nombre;g.className='btn';g.textContent='Guardar '+tp+' de nuevo';
+      $('dlListo').appendChild(g);$('dlListo').hidden=false;
     });
   })});
   cadena.then(function(){$('dlBtn').disabled=false;estimar();toast('Descarga terminada.')},function(e){$('dlBtn').disabled=false;estimar();$('dlMsg').textContent='No se pudo descargar: '+e.message+' Puede volver a intentar; los datos del tablero no se afectan.'});
