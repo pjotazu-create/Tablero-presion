@@ -208,6 +208,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="lims">
     <div><span class="mute">Preaviso de baja presión</span><b id="limPre">—</b></div>
     <div><span class="mute">Límite de alarma</span><b id="limAl">—</b></div>
+    <div id="limAltaBox" hidden><span class="mute">Alarma de alta presión</span><b id="limAlta">—</b></div>
   </div>
   <ul class="avisos" id="avisos"></ul>
   <div class="sis" id="sis"></div>
@@ -549,7 +550,7 @@ function crear(root,op){
     var fixed=S.hasUm||(api&&op.limites);
     K.umbral.disabled=K.preaviso.disabled=!!fixed;
     if(S.hasUm&&R.length){var lr=last(R);K.umbral.value=isFinite(lr.um)?lr.um:'';K.preaviso.value=isFinite(lr.pv)?lr.pv:''}
-    else if(api&&op.limites){var L=op.limites()||{};K.umbral.value=isFinite(L.alarma)?L.alarma:'';K.preaviso.value=isFinite(L.preaviso)?L.preaviso:''}
+    else if(api&&op.limites){var L=op.limites()||{};K.umbral.value=L.alarma!=null&&isFinite(L.alarma)?L.alarma:'';K.preaviso.value=L.preaviso!=null&&isFinite(L.preaviso)?L.preaviso:''}
     K.umbralNote.textContent=S.hasUm?'Límite y preaviso tomados del registro: se dibujan tal como estaban configurados en cada momento.':
       (api&&op.limites&&R.length)?'El registro no trae los límites de cada momento: se dibujan los límites configurados hoy.':
       (R.length?'Este registro no trae el límite configurado. El valor que escriba arriba se usa solo para el gráfico y el resumen; no cambia nada en el tablero.':'');
@@ -1344,6 +1345,8 @@ function api(metodo,ruta,cuerpo,op){
     return r;
   });
 }
+/* isFinite(null) es true en JavaScript: un límite sin definir (null) no es un número. */
+function esNum(v){return typeof v==='number'&&isFinite(v)}
 function aJSON(t){try{return JSON.parse(t)}catch(e){return null}}
 function leerConAvance(r,cb){
   if(!r.body||!r.body.getReader)return r.blob();
@@ -1557,8 +1560,9 @@ function pintarInicio(){
     txt.textContent=e[2]+(a.silenciada?' Zumbador silenciado en el tablero.':'')+(a.estado==='SIN_DATOS'?'':' Medido '+(a.edad_ms<1500?'hace 1 segundo':'hace '+Math.round(a.edad_ms/1000)+' segundos')+' · '+fhms(a.ahora_ms));
   }
   var L=a.limites||{};
-  $('limPre').textContent=isFinite(L.preaviso_bar)&&L.preaviso_bar!==null?nf(L.preaviso_bar)+' bar':'Desactivado';
-  $('limAl').textContent=isFinite(L.alarma_bar)&&L.alarma_bar!==null?nf(L.alarma_bar)+' bar':'—';
+  $('limPre').textContent=esNum(L.preaviso_bar)?nf(L.preaviso_bar)+' bar':'Desactivado';
+  $('limAl').textContent=esNum(L.alarma_bar)?nf(L.alarma_bar)+' bar':'Sin definir: se carga con el PIN en el tablero';
+  $('limAltaBox').hidden=!esNum(L.alta_bar);if(esNum(L.alta_bar))$('limAlta').textContent=nf(L.alta_bar)+' bar';
   var av=(a.avisos||[]).slice();
   if(a.pendiente)av.push('Hay un cambio de límites esperando confirmación con PIN en el tablero.');
   if(a.hora_valida===false)av.push('Fecha y hora pendientes de verificar.');
@@ -1598,7 +1602,7 @@ function dibujarSpark(){
   if(!pts.length){svg.innerHTML='';$('sparkNote').textContent='Sin datos de la última hora todavía.';return}
   var t1=pts[pts.length-1].t,t0=t1-HORA,lo=Infinity,hi=-Infinity;
   pts.forEach(function(q){if(q.p!==null&&isFinite(q.p)){lo=Math.min(lo,q.p);hi=Math.max(hi,q.p)}});
-  [L.alarma_bar,L.preaviso_bar].forEach(function(v){if(isFinite(v)&&v!==null){lo=Math.min(lo,v);hi=Math.max(hi,v)}});
+  [L.alarma_bar,L.preaviso_bar,L.alta_bar].forEach(function(v){if(esNum(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}});
   if(!isFinite(lo)){lo=0;hi=10}
   var pad=Math.max(0.1,(hi-lo)*0.1);lo-=pad;hi+=pad;
   var l=40,r=8,tp=8,b=22;
@@ -1611,7 +1615,8 @@ function dibujarSpark(){
     d+=(prev?'L':'M')+X(q.t).toFixed(1)+','+Y(q.p).toFixed(1);prev=q;
   });
   if(isFinite(L.preaviso_bar)&&L.preaviso_bar!==null)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(L.preaviso_bar)+'" y2="'+Y(L.preaviso_bar)+'" stroke="var(--amber)" stroke-width="2" stroke-dasharray="6 5"/>';
-  if(isFinite(L.alarma_bar))s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(L.alarma_bar)+'" y2="'+Y(L.alarma_bar)+'" stroke="var(--red)" stroke-width="2"/>';
+  if(esNum(L.alta_bar))s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(L.alta_bar)+'" y2="'+Y(L.alta_bar)+'" stroke="var(--red)" stroke-width="2" stroke-dasharray="2 4"/>';
+  if(esNum(L.alarma_bar))s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(L.alarma_bar)+'" y2="'+Y(L.alarma_bar)+'" stroke="var(--red)" stroke-width="2"/>';
   s+='<path d="'+d+'" fill="none" stroke="var(--blue)" stroke-width="2"/>';
   s+='<text x="'+l+'" y="'+(Hh-4)+'">hace 1 h</text><text x="'+(W-r)+'" y="'+(Hh-4)+'" text-anchor="end">ahora</text>';
   svg.innerHTML=s;
