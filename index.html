@@ -369,7 +369,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 'use strict';
 
 var MIN=60000,H=3600000,D=86400000,MAX_BYTES=60*1024*1024;
-var EVN={ALARMA:'Alarma por baja presión',NORMALIZA:'Presión restablecida',FALLA_SENSOR:'Falla del sensor',FALLA_COM:'Falla de comunicación interna',
+var EVN={ALARMA:'Alarma por baja presión',NORMALIZA:'Presión restablecida',FALLA_SENSOR:'Falla del sensor',FALLA_COM:'Falla de comunicación interna',FALLA_CONFIG:'Falla de configuración',FALLA_K1:'Falla del relé de alarma K1',INHIBIDO:'Alarma inhibida en el tablero',
   SILENCIO:'Alarma silenciada',PRUEBA:'Prueba de alarma',CORTE_RED:'Corte de energía',RED_OK:'Energía restablecida',BATERIA_BAJA:'Batería baja',
   REINICIO:'Reinicio del equipo',CONFIG:'Cambio de configuración',HORA_AJUSTADA:'Ajuste de fecha y hora',SD_ERROR:'No se están guardando los datos',
   DESCARGA:'Descarga de datos',SESION:'Ingreso a la web',BLOQUEO:'Usuario bloqueado por intentos',ACCESO_DENEGADO:'Acceso rechazado',
@@ -1508,6 +1508,8 @@ var EST={
   ALARMA:['bad','ALARMA: PRESIÓN BAJA','El tablero está avisando. Siga el procedimiento de la planta.'],
   FALLA_SENSOR:['bad','FALLA DEL SENSOR','No se puede medir la presión. El tablero está en alarma.'],
   FALLA_COM:['bad','FALLA INTERNA DEL TABLERO','El controlador no se comunica con el módulo de medición. El tablero está en alarma.'],
+  FALLA_CONFIG:['bad','FALLA DE CONFIGURACIÓN','Los límites del tablero no son válidos o no están definidos. El tablero está en alarma hasta que se corrijan en la planta.'],
+  FALLA_K1:['bad','FALLA DEL RELÉ DE ALARMA','El relé K1 no respondió a la orden del tablero. El tablero está en alarma: hay que revisarlo en la planta y reconocer la falla con el PIN.'],
   ARRANQUE:['info','INICIANDO','El tablero está arrancando y verificando las lecturas.'],
   INHIBIDO:['warn','ALARMA INHIBIDA EN EL TABLERO','La alarma fue desactivada por un tiempo en el tablero, con clave.'],
   PRUEBA:['info','PRUEBA DE ALARMA','Se está probando la alarma desde el tablero.'],
@@ -1740,6 +1742,7 @@ function cargarNube(){
     var det=[];
     if(d.ultimo_ok_ms)det.push('Último envío confirmado: '+fdt(d.ultimo_ok_ms)+'.');else if(d.activo)det.push('Todavía no hubo un envío confirmado.');
     if(d.pendientes_mediciones||d.pendientes_eventos)det.push('Pendientes de enviar: '+(d.pendientes_mediciones||0)+' mediciones y '+(d.pendientes_eventos||0)+' eventos (quedan guardados en la microSD).');
+    if(d.no_guardadas>0)det.push('Internet no guardó '+d.no_guardadas+(d.no_guardadas===1?' fila':' filas')+' desde que arrancó el tablero (por datos dañados o repetidos). Siguen en la microSD y el detalle está en Eventos (NUBE_RECHAZO).');
     if(d.ultimo_error)det.push(d.ultimo_error);
     if(d.ultimo_ok_ms&&Math.abs(d.desfase_reloj_s||0)>120)det.push('El reloj del tablero difiere '+Math.round(d.desfase_reloj_s/60)+' min de la hora del servidor: revise la hora.');
     $('nDet').textContent=det.join(' ');
