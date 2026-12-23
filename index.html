@@ -133,6 +133,31 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:20;max-width:90vw}
 @media(prefers-reduced-motion:no-preference){.toast{transition:opacity .3s}}
 
+/* ---------- informe para imprimir o guardar como PDF ---------- */
+#informe{position:fixed;inset:0;z-index:30;overflow:auto;background:#e9ecef;color:#222}
+.if-barra{position:sticky;top:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line);z-index:1}
+.if-hoja{background:#fff;max-width:210mm;margin:16px auto;padding:14mm 13mm;box-shadow:0 1px 6px rgba(0,0,0,.2);font:10.5px/1.4 system-ui,"Segoe UI",Arial,sans-serif}
+.if-hoja h1{font-size:21px;margin:0;color:#1F4E79}.if-hoja h2{font-size:13px;color:#1F4E79;margin:16px 0 6px;border-bottom:1px solid #D9D9D9;padding-bottom:3px}
+.if-cab{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1F4E79;padding-bottom:8px}.if-d{text-align:right;color:#555}
+.if-aviso{background:#FFF2CC;border:1px solid #E6C300;color:#7F6000;font-weight:700;padding:6px 9px;margin:9px 0;border-radius:4px}
+.if-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:9px}.if-t{border:1px solid #E0E0E0;border-radius:5px;padding:7px 9px}
+.if-tt{color:#555;font-size:9.5px}.if-tv{font-size:18px;font-weight:700}.if-tv.r{color:#C00000}.if-ts{color:#777;font-size:9px}
+.if-ley{display:flex;flex-wrap:wrap;gap:6px 14px;color:#555;font-size:9.5px;margin-top:2px}.if-ley i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
+.if-hoja table{width:100%;border-collapse:collapse;font-size:10px}.if-hoja th{background:#1F4E79;color:#fff;font-weight:600;padding:4px 5px;text-align:center}
+.if-hoja td{padding:2.6px 5px;border-bottom:1px solid #EEE;text-align:center}.if-hoja td:first-child{text-align:left;white-space:nowrap}
+.if-hoja tr.al td{background:#F8D7DA}.if-hoja tr.pa td{background:#FFE8C2}.if-hoja tr.ok td{background:#D9EAD3}.if-ev td:nth-child(3){text-align:left}
+.if-nota{color:#666;font-size:9px;margin-top:5px}.if-firma{display:flex;gap:40px;margin-top:26px}.if-firma div{flex:1;border-top:1px solid #999;padding-top:3px;color:#555;text-align:center}
+@media(max-width:600px){.if-hoja{margin:0;padding:12px;box-shadow:none}.if-tiles{grid-template-columns:repeat(2,1fr)}.if-d{text-align:left}}
+@page{size:A4;margin:14mm 13mm 16mm}
+@media print{
+  body.imprimiendo>*:not(#informe){display:none!important}
+  body.imprimiendo #informe{position:static;overflow:visible;background:#fff}
+  .no-imp{display:none!important}
+  .if-hoja{margin:0;padding:0;box-shadow:none;max-width:none}
+  .if-salto{break-before:page}.if-hoja tr,.if-t{break-inside:avoid}
+  .if-hoja *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
 </style>
 <!-- Página del tablero PRES-ESP32. La sirve el ESP32 (o el servidor en la nube) sin internet ni librerías.
      Pantallas: ingreso, inicio, histórico, descargas, configuración, usuarios y ayuda.
@@ -226,21 +251,27 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <!-- 4. DESCARGAS -->
 <section id="p-descargas" class="screen" hidden>
   <h1>Descargar datos</h1>
-  <p class="mute">Baja un archivo CSV que abre en Excel (separador «;» y coma decimal). Los datos no se modifican y la descarga queda registrada con su usuario.</p>
+  <p class="mute">Los datos no se modifican y cada descarga queda registrada con su usuario. El CSV es el registro original; la planilla Excel y el informe se arman en este equipo a partir de él y no ocupan lugar en el tablero ni en la nube.</p>
   <div class="card">
     <div class="row" id="dlPres"><button type="button" data-d="1">Hoy</button><button type="button" data-d="7">7 días</button><button type="button" data-d="30">30 días</button><button type="button" data-d="365">1 año</button></div>
     <div class="row" style="margin-top:10px">
       <label class="f">Desde<input type="date" id="dlDesde"></label>
       <label class="f">Hasta<input type="date" id="dlHasta"></label>
     </div>
-    <fieldset style="border:0;padding:0;margin:14px 0">
+    <fieldset style="border:0;padding:0;margin:14px 0 0">
+      <legend class="mute">Formato</legend>
+      <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlFmt" value="xlsx" checked> Planilla Excel: resumen, gráfico, mediciones y eventos</label>
+      <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlFmt" value="pdf"> Informe para imprimir o guardar como PDF</label>
+      <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlFmt" value="csv"> CSV: registro original, tal como lo guarda el tablero</label>
+    </fieldset>
+    <fieldset id="dlTipos" style="border:0;padding:0;margin:14px 0" hidden>
       <legend class="mute">Qué datos</legend>
       <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlTipo" value="mediciones" checked> Mediciones (presión cada intervalo)</label>
       <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlTipo" value="eventos"> Eventos (alarmas, cortes, cambios)</label>
       <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="radio" name="dlTipo" value="ambos"> Los dos (2 archivos)</label>
     </fieldset>
     <p id="dlEst" class="mute"></p>
-    <button type="button" class="main big" id="dlBtn">Descargar CSV</button>
+    <button type="button" class="main big" id="dlBtn">Descargar</button>
     <p id="dlMsg" class="err"></p>
     <div id="dlListo" class="row" hidden></div>
   </div>
@@ -344,6 +375,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 </main>
 
+<div id="informe" hidden><div class="if-barra no-imp"><button type="button" class="main" id="ifImp">Imprimir o guardar como PDF</button><button type="button" id="ifCerrar">Cerrar</button><span class="mute">En «Destino» o «Impresora» elija «Guardar como PDF».</span></div><div id="ifHoja" class="if-hoja"></div></div>
 <dialog id="dlg"><form method="dialog" id="dlgForm"><h2 id="dlgT"></h2><div id="dlgB"></div><div class="err" id="dlgErr"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button value="no" id="dlgNo">Cancelar</button><button value="si" class="main" id="dlgSi">Confirmar</button></div></form></dialog>
 <div class="toast" id="toast" hidden role="status"></div>
 
@@ -893,6 +925,310 @@ function datosDemo(fin,dias){
 }
 
 global.Historico={crear:crear,datosDemo:datosDemo,filaCSV:filaCSV,sello:sello,ptime:ptime,HM:HM,HE:HE,evName:evName,EV_BAD:EV_BAD,esc:esc,nf:nf,fdur:fdur,p2:p2,bajar:bajar};
+})(window);
+
+</script>
+<script>
+/*
+ * informe.js: arma en el navegador, a partir de los CSV del tablero, una planilla Excel (.xlsx)
+ * y un informe para imprimir o guardar como PDF. No se guarda nada en el tablero ni en la nube:
+ * se arma en el momento, con los mismos CSV de siempre, que siguen siendo el registro oficial.
+ * Sin bibliotecas externas: funciona sin internet, también dentro del tablero.
+ */
+(function(global){
+'use strict';
+var MIN=60000,HORA=3600000,DIA=86400000;
+var H=global.Historico;
+var WEB=/^(DESCARGA|SESION|ACCESO_DENEGADO|USUARIO|CLAVE|BLOQUEO|WIFI|CONFIG_NUBE|NUBE_)/;   // eventos de la página, no de la planta
+var EST={NORMAL:'Normal',PREAVISO:'Preaviso',RETARDO:'Bajo el límite (esperando)',ALARMA:'Alarma',FALLA_SENSOR:'Falla del sensor',FALLA_COM:'Falla de comunicación',
+  FALLA_CONFIG:'Falla de configuración',FALLA_K1:'Falla del relé K1',INHIBIDO:'Inhibido',PRUEBA:'Prueba',ARRANQUE:'Arranque'};
+var DS=['dom','lun','mar','mié','jue','vie','sáb'];
+function p2(n){return(n<10?'0':'')+n}
+function nf(v,d){return isFinite(v)&&v!==null?Number(v).toFixed(d==null?2:d).replace('.',','):'—'}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function num(s){s=(s||'').trim();return s===''?null:parseFloat(s.replace(',','.'))}
+function ent(s){s=(s||'').trim();return s===''?null:parseInt(s,10)}
+
+/* ---------- lectura de los CSV (con control de CRC, igual que el histórico) ---------- */
+function leer(texto,tipo,M){
+  var L=String(texto||'').replace(/^\uFEFF/,'').split(/\r?\n/),cab=null,out=[];
+  for(var i=0;i<L.length;i++){
+    var l=L[i].replace(/\s+$/,'');if(!l)continue;
+    if(!cab){cab=l.toLowerCase().split(';');continue}
+    var f=l.split(';'),t=H.ptime(f[0]);
+    if(f.length!==cab.length||!t||H.filaCSV(f.slice(0,-1))!==l){M.danadas++;continue}
+    var g=function(k){var j=cab.indexOf(k);return j>=0?f[j]:''};
+    if(tipo==='m')out.push({t:t.t,off:t.off,seq:ent(g('seq')),iv:ent(g('intervalo_s')),pmin:num(g('p_min_bar')),pmax:num(g('p_max_bar')),prom:num(g('p_prom_bar')),
+      val:ent(g('validas')),sb:ent(g('s_bajo_umbral'))||0,lim:num(g('umbral_bar')),pre:num(g('preaviso_bar')),est:g('estado').trim(),red:g('red').trim(),bat:g('bateria').trim()});
+    else out.push({t:t.t,off:t.off,seq:ent(g('seq')),tipo:g('tipo').trim().toUpperCase(),det:g('detalle').trim(),val:g('valor').trim(),usr:g('usuario').trim()});
+  }
+  return out.sort(function(a,b){return a.t-b.t});
+}
+
+/* ---------- cálculos: los mismos criterios que el histórico ---------- */
+function modelo(textoMed,textoEv,desde,hasta,meta){
+  var M={danadas:0,meta:meta||{},desde:desde,hasta:hasta};
+  var R=leer(textoMed,'m',M),E=leer(textoEv,'e',M);
+  M.filas=R;M.eventos=E;M.off=R.length?R[R.length-1].off:(E.length?E[E.length-1].off:-180);
+  var V=R.filter(function(r){return r.val>0&&r.prom!==null&&r.pmin!==null&&r.pmax!==null});
+  M.validas=V.length;
+  if(V.length){
+    M.min=V.reduce(function(a,r){return r.pmin<a.pmin?r:a});M.max=V.reduce(function(a,r){return r.pmax>a.pmax?r:a});
+    var sv=0,sp=0;V.forEach(function(r){sv+=r.val;sp+=r.prom*r.val});M.prom=sp/sv;
+  }
+  M.bajoMin=Math.round(R.reduce(function(a,r){return a+(r.sb||0)},0)/60);
+  M.alarmas=E.filter(function(e){return e.tipo==='ALARMA'}).length;
+  M.cortes=E.filter(function(e){return e.tipo==='CORTE_RED'}).length;
+  var iv=(R.length&&R[0].iv)||600;M.iv=iv;
+  var t0=R.length?Math.max(desde,R[0].t-iv*1000):desde,t1=R.length?R[R.length-1].t:hasta;
+  M.t0=t0;M.t1=t1;M.esperadas=Math.max(R.length,Math.round((t1-t0)/(iv*1000)));
+  M.huecos=0;for(var i=1;i<R.length;i++)if(R[i].t-R[i-1].t>1.5*iv*1000)M.huecos++;
+  var ult=R.length?R[R.length-1]:{};M.lim=ult.lim;M.pre=ult.pre;
+  // por día (hora del tablero) y por hora o por día para el gráfico
+  var loc=function(t){return t+M.off*MIN},dias={},orden=[];
+  R.forEach(function(r){var k=Math.floor((loc(r.t)-1)/DIA);if(!dias[k]){dias[k]={k:k,L:[]};orden.push(k)}dias[k].L.push(r)});
+  M.dias=orden.map(function(k){
+    var d=dias[k],v=d.L.filter(function(r){return r.val>0&&r.prom!==null}),sv=0,sp=0;v.forEach(function(r){sv+=r.val;sp+=r.prom*r.val});
+    var de=E.filter(function(e){return Math.floor((loc(e.t)-1)/DIA)===k});
+    return{t:k*DIA,min:v.length?Math.min.apply(null,v.map(function(r){return r.pmin})):null,max:v.length?Math.max.apply(null,v.map(function(r){return r.pmax})):null,
+      prom:sv?sp/sv:null,bajo:Math.round(d.L.reduce(function(a,r){return a+(r.sb||0)},0)/60),
+      alarmas:de.filter(function(e){return e.tipo==='ALARMA'}).length,cortes:de.filter(function(e){return e.tipo==='CORTE_RED'}).length,
+      pre:d.L[d.L.length-1].pre,n:d.L.length};
+  });
+  var paso=(t1-t0)>45*DIA?DIA:HORA,g={},go=[];
+  V.forEach(function(r){var k=Math.floor((loc(r.t)-1)/paso);if(!g[k]){g[k]=[];go.push(k)}g[k].push(r)});
+  M.paso=paso;
+  M.serie=go.map(function(k){var L=g[k],sv=0,sp=0;L.forEach(function(r){sv+=r.val;sp+=r.prom*r.val});
+    return{t:k*paso+(paso===DIA?0:0),min:Math.min.apply(null,L.map(function(r){return r.pmin})),max:Math.max.apply(null,L.map(function(r){return r.pmax})),prom:sp/sv,lim:L[L.length-1].lim,pre:L[L.length-1].pre}});
+  return M;
+}
+function fl(M,t){var d=new Date(t+M.off*MIN);return p2(d.getUTCDate())+'/'+p2(d.getUTCMonth()+1)+'/'+d.getUTCFullYear()+' '+p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())}
+function fdia(tl){var d=new Date(tl);return DS[d.getUTCDay()]+' '+p2(d.getUTCDate())+'/'+p2(d.getUTCMonth()+1)+'/'+d.getUTCFullYear()}
+function zona(M){var o=Math.abs(M.off);return 'UTC'+(M.off<0?'−':'+')+(o/60|0)+(o%60?':'+p2(o%60):'')}
+function equipo(M){return M.meta.equipo||'PRES-ESP32'}
+
+/* ---------- ZIP (para el .xlsx) ---------- */
+var CT=(function(){var t=new Uint32Array(256);for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc(b){var c=0xFFFFFFFF;for(var i=0;i<b.length;i++)c=CT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function comprimir(b){
+  if(typeof CompressionStream==='undefined')return Promise.resolve(null);
+  try{var s=new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Response(s).arrayBuffer().then(function(a){return new Uint8Array(a)},function(){return null})}catch(e){return Promise.resolve(null)}
+}
+function zip(archivos){   // [{n:nombre, d:texto}]
+  var enc=new TextEncoder(),partes=[],central=[],pos=0;
+  return archivos.reduce(function(p,a){return p.then(function(){
+    var nom=enc.encode(a.n),dat=enc.encode(a.d),c=crc(dat);
+    return comprimir(dat).then(function(z){
+      var met=z&&z.length<dat.length?8:0,cuerpo=met?z:dat,h=new DataView(new ArrayBuffer(30));
+      h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,met,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);
+      h.setUint32(14,c,true);h.setUint32(18,cuerpo.length,true);h.setUint32(22,dat.length,true);h.setUint16(26,nom.length,true);h.setUint16(28,0,true);
+      var ce=new DataView(new ArrayBuffer(46));
+      ce.setUint32(0,0x02014b50,true);ce.setUint16(4,20,true);ce.setUint16(6,20,true);ce.setUint16(8,0x0800,true);ce.setUint16(10,met,true);ce.setUint16(12,0,true);ce.setUint16(14,0x21,true);
+      ce.setUint32(16,c,true);ce.setUint32(20,cuerpo.length,true);ce.setUint32(24,dat.length,true);ce.setUint16(28,nom.length,true);ce.setUint32(42,pos,true);
+      partes.push(h.buffer,nom,cuerpo);central.push(ce.buffer,nom);pos+=30+nom.length+cuerpo.length;
+    });
+  })},Promise.resolve()).then(function(){
+    var tam=central.reduce(function(a,x){return a+(x.byteLength)},0),f=new DataView(new ArrayBuffer(22));
+    f.setUint32(0,0x06054b50,true);f.setUint16(8,archivos.length,true);f.setUint16(10,archivos.length,true);f.setUint32(12,tam,true);f.setUint32(16,pos,true);
+    return new Blob(partes.concat(central,[f.buffer]),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  });
+}
+
+/* ---------- Excel ---------- */
+function x(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]}).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'')}
+function col(i){var s='';i++;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26|0}return s}
+function serial(M,t){return(t+M.off*MIN)/DIA+25569}
+/* estilos: 0 normal 1 título 2 aviso 3 negrita 4 cabecera 5 fecha-hora 6 número 0,00 7 entero 8 % 9 sección 10 gris
+   11 rojo 0,00 12 naranja 0,00 13 rojo texto 14 naranja texto 15 rojo fecha 16 naranja fecha 17 grande 18 grande rojo 19 fecha-hora:seg 20 verde texto 21 verde fecha 22 nota 23 rojo entero 24 naranja entero */
+var ESTILOS='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+ '<numFmts count="4"><numFmt numFmtId="167" formatCode="0.0%"/><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="0.00"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy hh:mm:ss"/></numFmts>'+
+ '<fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><color rgb="FF1F4E79"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF7F6000"/><name val="Calibri"/></font>'+
+ '<font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FF1F4E79"/><name val="Calibri"/></font>'+
+ '<font><sz val="10"/><color rgb="FF595959"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FFC00000"/><name val="Calibri"/></font></fonts>'+
+ '<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/></patternFill></fill>'+
+ '<fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF8D7DA"/></patternFill></fill>'+
+ '<fill><patternFill patternType="solid"><fgColor rgb="FFFFE8C2"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9EAD3"/></patternFill></fill></fills>'+
+ '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="27">'+
+ '<xf/><xf fontId="1" applyFont="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1"/><xf fontId="3" applyFont="1"/>'+
+ '<xf fontId="4" fillId="3" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'+
+ '<xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf numFmtId="1" applyNumberFormat="1"/><xf numFmtId="10" applyNumberFormat="1"/>'+
+ '<xf fontId="5" applyFont="1"/><xf fontId="6" applyFont="1"/>'+
+ '<xf numFmtId="165" fillId="4" applyNumberFormat="1" applyFill="1"/><xf numFmtId="165" fillId="5" applyNumberFormat="1" applyFill="1"/><xf fillId="4" applyFill="1"/><xf fillId="5" applyFill="1"/>'+
+ '<xf numFmtId="164" fillId="4" applyNumberFormat="1" applyFill="1"/><xf numFmtId="164" fillId="5" applyNumberFormat="1" applyFill="1"/>'+
+ '<xf numFmtId="165" fontId="5" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="1" fontId="7" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="left"/></xf>'+
+ '<xf numFmtId="166" applyNumberFormat="1"/><xf fillId="6" applyFill="1"/><xf numFmtId="166" fillId="6" applyNumberFormat="1" applyFill="1"/>'+
+ '<xf fontId="6" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="1" fillId="4" applyNumberFormat="1" applyFill="1"/><xf numFmtId="1" fillId="5" applyNumberFormat="1" applyFill="1"/>'+
+ '<xf numFmtId="167" fontId="5" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="1" fontId="5" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="left"/></xf>'+
+ '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+/* cada xf con todos sus atributos, como los escribe Excel */
+ESTILOS=ESTILOS.replace(/<cellXfs count="27">([\s\S]*)<\/cellXfs>/,function(_,b){return'<cellXfs count="27">'+b.replace(/<xf( [^>]*?)?(\/?)>/g,function(m,a,c){a=a||'';['numFmtId','fontId','fillId','borderId'].forEach(function(k){if(a.indexOf(k+'=')<0)a+=' '+k+'="0"'});return'<xf'+a+' xfId="0"'+c+'>'})+'</cellXfs>'});
+function celda(r,c,v,s){
+  var ref=col(c)+r,st=s?' s="'+s+'"':'';
+  if(v===null||v===undefined||v===''||(typeof v==='number'&&!isFinite(v)))return s?'<c r="'+ref+'"'+st+'/>':'';
+  if(typeof v==='number')return'<c r="'+ref+'"'+st+'><v>'+Number(v.toPrecision(15))+'</v></c>';
+  return'<c r="'+ref+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+x(v)+'</t></is></c>';
+}
+function hoja(filas,op){   // filas: [[{v,s}|valor,...]] ; op: anchos, congelar, filtro, alto, dibujo, merge
+  op=op||{};var o='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">';
+  o+='<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"'+(op.sinGrilla?' showGridLines="0"':'')+'>'+(op.congelar?'<pane'+(op.congelar[0]?' xSplit="'+op.congelar[0]+'"':'')+' ySplit="'+op.congelar[1]+'" topLeftCell="'+col(op.congelar[0]||0)+(op.congelar[1]+1)+'" activePane="'+(op.congelar[0]?'bottomRight':'bottomLeft')+'" state="frozen"/>':'')+'</sheetView></sheetViews>';
+  o+='<sheetFormatPr defaultRowHeight="15"/>';
+  if(op.anchos)o+='<cols>'+op.anchos.map(function(w,i){return'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'}).join('')+'</cols>';
+  o+='<sheetData>';
+  filas.forEach(function(f,i){if(!f)return;var r=i+1,alto=op.altos&&op.altos[r];
+    o+='<row r="'+r+'"'+(alto?' ht="'+alto+'" customHeight="1"':'')+'>'+f.map(function(c,j){return c&&typeof c==='object'?celda(r,j,c.v,c.s):celda(r,j,c,0)}).join('')+'</row>'});
+  o+='</sheetData>';
+  if(op.filtro)o+='<autoFilter ref="'+op.filtro+'"/>';
+  if(op.merge)o+='<mergeCells count="'+op.merge.length+'">'+op.merge.map(function(m){return'<mergeCell ref="'+m+'"/>'}).join('')+'</mergeCells>';
+  o+='<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
+  if(op.pie)o+='<headerFooter><oddHeader>&amp;C'+x(op.pie)+'</oddHeader><oddFooter>&amp;RPágina &amp;P de &amp;N</oddFooter></headerFooter>';
+  if(op.saltos)o+='<rowBreaks count="'+op.saltos.length+'" manualBreakCount="'+op.saltos.length+'">'+op.saltos.map(function(b){return'<brk id="'+b+'" max="16383" man="1"/>'}).join('')+'</rowBreaks>';
+  if(op.dibujo)o+='<drawing r:id="rId1"/>';
+  return o+'</worksheet>';
+}
+function grafico(n,x0,x1,y0,y1,unidad){
+  var S=function(c,nom,color,ancho,guion){return'<c:ser><c:idx val="'+c+'"/><c:order val="'+c+'"/><c:tx><c:strRef><c:f>\'Datos del gráfico\'!$'+col(c)+'$1</c:f></c:strRef></c:tx>'+
+    '<c:spPr><a:ln w="'+ancho+'" cap="rnd"><a:solidFill><a:srgbClr val="'+color+'"/></a:solidFill>'+(guion?'<a:prstDash val="dash"/>':'')+'</a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>'+
+    '<c:xVal><c:numRef><c:f>\'Datos del gráfico\'!$A$2:$A$'+(n+1)+'</c:f></c:numRef></c:xVal><c:yVal><c:numRef><c:f>\'Datos del gráfico\'!$'+col(c)+'$2:$'+col(c)+'$'+(n+1)+'</c:f></c:numRef></c:yVal><c:smooth val="0"/></c:ser>'};
+  var eje=function(id,cruza,pos,fmt,mn,mx,paso,grilla,borra){return'<c:valAx><c:axId val="'+id+'"/><c:scaling><c:orientation val="minMax"/><c:max val="'+mx+'"/><c:min val="'+mn+'"/></c:scaling><c:delete val="0"/><c:axPos val="'+pos+'"/>'+
+    (grilla?'<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E5E5"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>':'')+
+    (unidad&&pos==='l'?'<c:title><c:tx><c:rich><a:bodyPr rot="-5400000"/><a:p><a:r><a:t>'+unidad+'</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>':'')+
+    '<c:numFmt formatCode="'+fmt+'" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="999999"/></a:solidFill></a:ln></c:spPr>'+
+    '<c:crossAx val="'+cruza+'"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/><c:majorUnit val="'+paso+'"/></c:valAx>'};
+  var dias=x1-x0,pasoX=dias<=10?1:dias<=45?7:dias<=120?14:30;
+  return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+    '<c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/><c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>'+
+    S(1,'',  '1F4E79',15875)+S(2,'','9DC3E6',9525)+S(3,'','C00000',22225)+S(4,'','E69138',19050,true)+
+    '<c:axId val="500"/><c:axId val="600"/></c:scatterChart>'+eje(500,600,'b','dd/mm',x0,x1,pasoX,false)+eje(600,500,'l','0.0',y0,y1,y1-y0>3?1:0.2,true)+
+    '</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>';
+}
+function rango(M){   // escala del eje de presión
+  var lo=Infinity,hi=-Infinity;M.serie.forEach(function(s){lo=Math.min(lo,s.min,s.lim==null?Infinity:s.lim);hi=Math.max(hi,s.max)});
+  if(!isFinite(lo)){lo=0;hi=10}
+  return[Math.floor(lo*5-1)/5,Math.ceil(hi*5+1)/5];
+}
+function excel(M){
+  var eq=equipo(M),prueba=M.meta.aviso,res=[],altos={},z=zona(M);
+  res.push([{v:'Informe de presión de línea',s:1}]);
+  res.push(prueba?[{v:prueba,s:2},{v:'',s:2},{v:'',s:2},{v:'',s:2},{v:'',s:2},{v:'',s:2},{v:'',s:2}]:null);
+  res.push(null);
+  res.push([{v:'Equipo',s:3},eq]);
+  res.push([{v:'Período',s:3},fl(M,M.t0)+' al '+fl(M,M.t1)+' (hora del tablero, '+z+')']);
+  res.push([{v:'Generado',s:3},fl(M,Date.now())+(M.meta.usuario?' por '+M.meta.usuario:'')]);
+  res.push(null);
+  var D=function(nom,v,est,u,det){res.push([{v:nom,s:3},{v:v,s:est},u||'',{v:det||'',s:10}])};
+  if(M.min){D('Presión mínima',M.min.pmin,17,'bar',fl(M,M.min.t));D('Presión máxima',M.max.pmax,17,'bar',fl(M,M.max.t));D('Presión promedio',M.prom,17,'bar','ponderado por mediciones válidas')}
+  else D('Presión','sin mediciones válidas',3);
+  D('Tiempo bajo el límite de alarma',M.bajoMin,M.bajoMin?18:26,'min','medido segundo a segundo por el tablero');
+  D('Alarmas por baja presión',M.alarmas,M.alarmas?18:26);
+  D('Cortes de energía',M.cortes,26);
+  D('Datos registrados',M.esperadas?M.filas.length/M.esperadas:0,25,'',M.filas.length+' de '+M.esperadas+' registros'+(M.huecos?' · '+M.huecos+' huecos sin datos':' · sin huecos'));
+  if(M.danadas)D('Registros dañados (no se usan)',M.danadas,18);
+  if(M.lim!=null)D('Límite de alarma (último)',M.lim,17,'bar');
+  if(M.pre!=null)D('Preaviso (último)',M.pre,17,'bar');
+  res.forEach(function(f,i){altos[i+1]=i===0?26:(f&&f[0]&&f[0].s===9?20:17)});
+  var fGraf=res.length+1;res.push([{v:'Presión '+(M.paso===DIA?'por día':'por hora')+' y límites',s:9}]);
+  altos[fGraf]=20;for(var i=0;i<21;i++){res.push(null);altos[res.length]=15}
+  res.push([{v:'Resumen por día',s:9}]);altos[res.length]=20;
+  var fCab=res.length+1;altos[fCab]=32;
+  res.push(['Día','Mínima (bar)','Máxima (bar)','Promedio (bar)','Min. bajo el límite','Alarmas','Cortes de energía'].map(function(t){return{v:t,s:4}}));
+  M.dias.forEach(function(d){var al=d.alarmas>0,pa=!al&&d.min!==null&&d.pre!=null&&d.min<d.pre;
+    var s=function(n){return al?[13,11,23][n]:pa?[14,12,24][n]:[0,6,7][n]};
+    res.push([{v:fdia(d.t),s:s(0)},{v:d.min,s:s(1)},{v:d.max,s:s(1)},{v:d.prom,s:s(1)},{v:d.bajo,s:s(2)},{v:d.alarmas,s:s(2)},{v:d.cortes,s:s(2)}])});
+  res.push([{v:'Rojo: día con alarma. Naranja: día que bajó al preaviso.',s:10}]);
+  res.push(null);
+  res.push([{v:'El archivo CSV original (con un código de verificación por fila) es el registro oficial. Esta planilla es una copia para leer y no lo reemplaza.',s:10}]);
+  // mediciones
+  var med=[['Fecha y hora','Presión promedio (bar)','Mínima (bar)','Máxima (bar)','Estado','Energía','Límite de alarma (bar)','Preaviso (bar)'].map(function(t){return{v:t,s:4}})];
+  M.filas.forEach(function(r){var a=r.est==='ALARMA',p=r.est==='PREAVISO',n=a?11:p?12:6,t=a?13:p?14:0,f=a?15:p?16:5;
+    med.push([{v:serial(M,r.t),s:f},{v:r.prom,s:n},{v:r.pmin,s:n},{v:r.pmax,s:n},{v:EST[r.est]||r.est,s:t},{v:r.red==='0'?'Batería':r.red==='1'?'Red':'',s:t},{v:r.lim,s:n},{v:r.pre,s:n}])});
+  // eventos
+  var ev=[['Fecha y hora','Evento','Detalle','Valor','Quién'].map(function(t){return{v:t,s:4}})];
+  M.eventos.forEach(function(e){var m=/^(ALARMA|FALLA|CORTE_RED|SD_ERROR|BATERIA|REGISTRO_PERDIDO|BLOQUEO)/.test(e.tipo)?13:/^(NORMALIZA|RED_OK)/.test(e.tipo)?20:0,f=m===13?15:m===20?21:19;
+    ev.push([{v:serial(M,e.t),s:f},{v:H.evName(e.tipo),s:m},{v:e.det,s:m},{v:e.val,s:m},{v:e.usr||'Tablero',s:m}])});
+  // datos del gráfico
+  var gd=[['Fecha','Promedio (bar)','Mínima (bar)','Límite de alarma (bar)','Preaviso (bar)']];
+  M.serie.forEach(function(s){gd.push([{v:s.t/DIA+25569,s:5},{v:s.prom,s:6},{v:s.min,s:6},{v:s.lim,s:6},{v:s.pre,s:6}])});
+  var x0=M.serie.length?Math.floor(M.serie[0].t/DIA)+25569:0,x1=M.serie.length?Math.ceil(M.serie[M.serie.length-1].t/DIA+0.0001)+25569:1,yr=rango(M);
+  var pie=prueba?eq+' · '+prueba:eq;
+  var A=[
+    {n:'[Content_Types].xml',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+      [1,2,3,4].map(function(i){return'<Override PartName="/xl/worksheets/sheet'+i+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}).join('')+
+      '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>'},
+    {n:'_rels/.rels',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {n:'xl/workbook.xml',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+
+      '<sheet name="Resumen" sheetId="1" r:id="rId1"/><sheet name="Mediciones" sheetId="2" r:id="rId2"/><sheet name="Eventos" sheetId="3" r:id="rId3"/><sheet name="Datos del gráfico" sheetId="4" r:id="rId4"/></sheets>'+
+      '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Mediciones!$A$1:$H$'+med.length+'</definedName><definedName name="_xlnm._FilterDatabase" localSheetId="2" hidden="1">Eventos!$A$1:$E$'+ev.length+'</definedName></definedNames></workbook>'},
+    {n:'xl/_rels/workbook.xml.rels',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      [1,2,3,4].map(function(i){return'<Relationship Id="rId'+i+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+i+'.xml"/>'}).join('')+
+      '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {n:'xl/styles.xml',d:ESTILOS},
+    {n:'xl/worksheets/sheet1.xml',d:hoja(res,{anchos:[32,16,16,16,16,12,16],sinGrilla:true,altos:altos,dibujo:true,pie:pie,saltos:[fGraf-1],merge:prueba?['A2:G2']:null})},
+    {n:'xl/worksheets/_rels/sheet1.xml.rels',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'},
+    {n:'xl/drawings/drawing1.xml',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'+
+      '<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>'+fGraf+'</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>7</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>'+(fGraf+20)+'</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'+
+      '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Presión"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>'+
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>'},
+    {n:'xl/drawings/_rels/drawing1.xml.rels',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>'},
+    {n:'xl/charts/chart1.xml',d:grafico(M.serie.length,x0,x1,yr[0],yr[1],'bar')},
+    {n:'xl/worksheets/sheet2.xml',d:hoja(med,{anchos:[18,13,11,11,16,10,13,11],congelar:[1,1],filtro:'A1:H'+med.length,altos:{1:46},pie:pie})},
+    {n:'xl/worksheets/sheet3.xml',d:hoja(ev,{anchos:[20,28,46,16,14],congelar:[0,1],filtro:'A1:E'+ev.length,altos:{1:24},pie:pie})},
+    {n:'xl/worksheets/sheet4.xml',d:hoja(gd,{anchos:[18,14,14,18,14],pie:pie})}
+  ];
+  return zip(A);
+}
+
+/* ---------- informe para imprimir o guardar como PDF ---------- */
+function svg(M){
+  if(!M.serie.length)return'<p>No hay mediciones válidas en este período.</p>';
+  var W=700,Hh=230,L=38,R=8,T=12,B=24,yr=rango(M),y0=yr[0],y1=yr[1];
+  var ta=M.serie[0].t,tb=M.serie[M.serie.length-1].t+M.paso;   // tiempo local
+  var X=function(t){return L+(t-ta)/Math.max(1,tb-ta)*(W-L-R)},Y=function(v){return T+(y1-v)/(y1-y0)*(Hh-T-B)},f1=function(v){return v.toFixed(1)};
+  var mid=function(s){return s.t+M.paso/2},o='',seg=[];
+  // la banda y la línea se cortan donde faltan datos
+  var tramo=[];M.serie.forEach(function(s,i){if(i&&s.t-M.serie[i-1].t>M.paso*1.5){seg.push(tramo);tramo=[]}tramo.push(s)});seg.push(tramo);
+  var paso=y1-y0>3?1:y1-y0>1.2?0.5:0.2;
+  for(var v=Math.ceil(y0/paso)*paso;v<=y1+1e-9;v+=paso)o+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+f1(Y(v))+'" y2="'+f1(Y(v))+'" stroke="#E5E5E5"/><text x="'+(L-5)+'" y="'+f1(Y(v)+3.5)+'" text-anchor="end" class="ax">'+nf(v,1)+'</text>';
+  var dias=(tb-ta)/DIA,pd=dias<=2?0.25:dias<=10?1:dias<=45?7:dias<=120?14:30;
+  for(var d=Math.ceil(ta/(pd*DIA))*pd*DIA;d<=tb;d+=pd*DIA){var dd=new Date(d);
+    o+='<line x1="'+f1(X(d))+'" x2="'+f1(X(d))+'" y1="'+(Hh-B)+'" y2="'+(Hh-B+4)+'" stroke="#999"/><text x="'+f1(X(d))+'" y="'+(Hh-7)+'" text-anchor="middle" class="ax">'+(pd<1?p2(dd.getUTCHours())+':00':p2(dd.getUTCDate())+'/'+p2(dd.getUTCMonth()+1))+'</text>'}
+  seg.forEach(function(S){
+    o+='<path d="M'+S.map(function(s){return f1(X(mid(s)))+','+f1(Y(s.max))}).join('L')+'L'+S.slice().reverse().map(function(s){return f1(X(mid(s)))+','+f1(Y(s.min))}).join('L')+'Z" fill="#BDD7EE"/>';
+    o+='<path d="M'+S.map(function(s){return f1(X(mid(s)))+','+f1(Y(s.prom))}).join('L')+'" fill="none" stroke="#1F4E79" stroke-width="1.4"/>';
+  });
+  ['pre','lim'].forEach(function(k){var d='',prev,x0;M.serie.forEach(function(s){var v=s[k];if(v==null)return;if(v!==prev){d+=(d?'L'+f1(X(s.t))+','+f1(Y(prev)):'')+(d?'L':'M')+f1(X(s.t))+','+f1(Y(v));prev=v}x0=s.t+M.paso});
+    if(d)o+='<path d="'+d+'L'+f1(X(x0))+','+f1(Y(prev))+'" fill="none" stroke="'+(k==='lim'?'#C00000':'#E69138')+'" stroke-width="'+(k==='lim'?1.8:1.6)+'"'+(k==='pre'?' stroke-dasharray="5 3"':'')+'/>'});
+  M.eventos.forEach(function(e){if(e.tipo!=='ALARMA'&&e.tipo!=='CORTE_RED')return;var xe=X(e.t+M.off*MIN);if(xe<L||xe>W-R)return;
+    o+='<path d="M'+f1(xe-4)+','+T+'L'+f1(xe+4)+','+T+'L'+f1(xe)+','+(T+7)+'Z" fill="'+(e.tipo==='ALARMA'?'#C00000':'#7F7F7F')+'"/>'});
+  return'<svg viewBox="0 0 '+W+' '+Hh+'" width="100%" role="img" aria-label="Gráfico de presión"><style>.ax{font-size:9.5px;fill:#555}</style>'+o+'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(Hh-B)+'" y2="'+(Hh-B)+'" stroke="#999"/></svg>';
+}
+function htmlInforme(M){
+  var eq=esc(equipo(M)),tile=function(t,v,s,r){return'<div class="if-t"><div class="if-tt">'+t+'</div><div class="if-tv'+(r?' r':'')+'">'+v+'</div><div class="if-ts">'+s+'</div></div>'};
+  var evP=M.eventos.filter(function(e){return!WEB.test(e.tipo)}),omit=M.eventos.length-evP.length,MAXEV=300,corte=evP.length>MAXEV;
+  if(corte)evP=evP.slice(evP.length-MAXEV);
+  var o='<div class="if-cab"><div><h1>Informe de presión de línea</h1><div>Equipo: <b>'+eq+'</b></div></div><div class="if-d">Período: <b>'+fl(M,M.t0)+'</b> al <b>'+fl(M,M.t1)+'</b><br>Hora del tablero ('+zona(M)+') · Generado '+fl(M,Date.now())+(M.meta.usuario?' por '+esc(M.meta.usuario):'')+'</div></div>';
+  if(M.meta.aviso)o+='<div class="if-aviso">'+esc(M.meta.aviso)+'</div>';
+  o+='<div class="if-tiles">'+
+    (M.min?tile('Presión mínima',nf(M.min.pmin)+' bar',fl(M,M.min.t))+tile('Presión máxima',nf(M.max.pmax)+' bar',fl(M,M.max.t))+tile('Presión promedio',nf(M.prom)+' bar','de '+M.validas.toLocaleString('es-PY')+' registros válidos')
+      :tile('Presión','—','sin mediciones válidas')+tile('','','')+tile('','',''))+
+    tile('Datos registrados',nf(M.esperadas?100*M.filas.length/M.esperadas:0,1)+' %',(M.huecos?M.huecos+' huecos sin datos':'sin huecos')+(M.danadas?' · '+M.danadas+' dañados':''),M.huecos||M.danadas)+
+    tile('Alarmas por baja presión',M.alarmas,M.alarmas?'ver eventos':'ninguna',M.alarmas)+tile('Tiempo bajo el límite',M.bajoMin+' min','medido segundo a segundo',M.bajoMin)+
+    tile('Cortes de energía',M.cortes,M.cortes?'ver eventos':'ninguno')+tile('Límites (últimos)',nf(M.lim)+' / '+nf(M.pre),'alarma / preaviso (bar)')+'</div>';
+  o+='<h2>Presión de línea</h2>'+svg(M)+'<div class="if-ley"><span><i style="border-color:#1F4E79"></i>Promedio '+(M.paso===DIA?'por día':'por hora')+'</span><span><i style="border-top:8px solid #BDD7EE"></i>Mínima a máxima</span><span><i style="border-color:#C00000"></i>Límite de alarma</span><span><i style="border-color:#E69138;border-top-style:dashed"></i>Preaviso</span><span>▼ alarma o corte de energía</span></div>';
+  o+='<h2>Eventos</h2>'+(evP.length?'<table class="if-ev"><tr><th>Fecha y hora</th><th>Evento</th><th>Detalle</th><th>Quién</th></tr>'+evP.map(function(e){
+      var c=/^(ALARMA|FALLA|CORTE_RED|SD_ERROR|BATERIA|REGISTRO_PERDIDO)/.test(e.tipo)?'al':/^(NORMALIZA|RED_OK)/.test(e.tipo)?'ok':'';
+      return'<tr class="'+c+'"><td>'+fl(M,e.t)+'</td><td>'+esc(H.evName(e.tipo))+'</td><td>'+esc(e.det)+(e.val?' · '+esc(e.val):'')+'</td><td>'+esc(e.usr||'Tablero')+'</td></tr>'}).join('')+'</table>':'<p>Sin eventos en este período.</p>')+
+    ((omit||corte)?'<p class="if-nota">'+(corte?'Se muestran los últimos '+MAXEV+' eventos. ':'')+(omit?'No se listan '+omit+' eventos de la página web (ingresos, descargas, usuarios). ':'')+'Todos están en el archivo de eventos y en el Excel.</p>':'');
+  o+='<h2 class="if-salto">Resumen por día</h2><table><tr><th>Día</th><th>Mínima (bar)</th><th>Máxima (bar)</th><th>Promedio (bar)</th><th>Min. bajo el límite</th><th>Alarmas</th><th>Cortes de energía</th></tr>'+
+    M.dias.map(function(d){var c=d.alarmas?'al':(d.min!==null&&d.pre!=null&&d.min<d.pre?'pa':'');
+      return'<tr class="'+c+'"><td>'+fdia(d.t)+'</td><td>'+nf(d.min)+'</td><td>'+nf(d.max)+'</td><td>'+nf(d.prom)+'</td><td>'+d.bajo+'</td><td>'+(d.alarmas||'')+'</td><td>'+(d.cortes||'')+'</td></tr>'}).join('')+'</table>'+
+    '<p class="if-nota">Rojo: día con alarma. Naranja: día que bajó al preaviso. Los valores salen del registro del tablero; el archivo CSV original, con un código de verificación por fila, es el registro oficial.</p>'+
+    '<div class="if-firma"><div>Revisó</div><div>Fecha</div></div>';
+  return o;
+}
+
+global.Informe={modelo:modelo,excel:excel,html:htmlInforme};
 })(window);
 
 </script>
@@ -1648,7 +1984,8 @@ function entrarDescargas(){if(!$('dlDesde').value)presetDl(7);estimar()}
 function presetDl(d){var b=ahoraTablero();$('dlHasta').value=fecha(b);$('dlDesde').value=fecha(b-(d-1)*DIA);estimar()}
 $('dlPres').addEventListener('click',function(e){var d=e.target.getAttribute('data-d');if(d)presetDl(+d)});
 ['dlDesde','dlHasta'].forEach(function(id){$(id).addEventListener('change',estimar)});
-Array.prototype.forEach.call(document.querySelectorAll('input[name=dlTipo]'),function(r){r.addEventListener('change',estimar)});
+Array.prototype.forEach.call(document.querySelectorAll('input[name=dlTipo],input[name=dlFmt]'),function(r){r.addEventListener('change',estimar)});
+function fmtDl(){var r=document.querySelector('input[name=dlFmt]:checked');return r?r.value:'xlsx'}
 function limpiarListo(){
   Array.prototype.forEach.call($('dlListo').querySelectorAll('a'),function(a){URL.revokeObjectURL(a.href)});
   $('dlListo').innerHTML='';$('dlListo').hidden=true;
@@ -1658,11 +1995,49 @@ function estimar(){
   var a=deFecha($('dlDesde').value),b=deFecha($('dlHasta').value,true);
   if(!isFinite(a)||!isFinite(b)||b<a){$('dlEst').textContent='Elija «Desde» y «Hasta» (Hasta igual o posterior a Desde).';$('dlBtn').disabled=true;return}
   $('dlBtn').disabled=false;
+  var f=fmtDl();$('dlTipos').hidden=f!=='csv';
+  $('dlBtn').textContent=f==='csv'?'Descargar CSV':f==='xlsx'?'Descargar Excel':'Armar informe';
   var iv=(A.cfg&&A.cfg.intervalo_min)||10,filas=Math.round((b-a)/(iv*MIN));
+  if(f!=='csv'){$('dlEst').textContent='Del '+fdt(a)+' al '+fdt(b)+': unos '+filas.toLocaleString('es-PY')+' registros de mediciones, más los eventos.'+(filas>60000?' Es mucho para un solo archivo: puede tardar.':'');return}
   $('dlEst').textContent=tipoDl()==='eventos'?'Del '+fdt(a)+' al '+fdt(b)+'.':'Del '+fdt(a)+' al '+fdt(b)+': unos '+filas.toLocaleString('es-PY')+' registros de mediciones (aprox. '+Math.max(1,Math.round(filas*150/1024)).toLocaleString('es-PY')+' kB).';
 }
+function bajarCsv(a,b,tp){
+  var q='/api/csv?desde='+encodeURIComponent(aParam(a))+'&hasta='+encodeURIComponent(aParam(b))+'&tipo='+tp;
+  $('dlEst').textContent='Descargando '+tp+'…';
+  return api('GET',q,undefined,{blob:true,espera:600000,avance:function(n){$('dlEst').textContent='Descargando '+tp+': '+Math.round(n/1024).toLocaleString('es-PY')+' kB'}}).then(function(r){
+    if(r.status!==200)throw new Error(mensaje(r,'El tablero rechazó la descarga ('+r.status+').'));
+    return r.blob?r.blob.text():r.text;
+  });
+}
+function guardar(blob,nombre,etiqueta){
+  var u=URL.createObjectURL(blob),x=document.createElement('a');x.href=u;x.download=nombre;document.body.appendChild(x);x.click();x.remove();
+  /* Algunos celulares no guardan el archivo si la descarga no sale de un toque directo: queda un botón para guardarlo. */
+  var g=document.createElement('a');g.href=u;g.download=nombre;g.className='btn';g.textContent='Guardar '+etiqueta+' de nuevo';
+  $('dlListo').appendChild(g);$('dlListo').hidden=false;
+}
+function metaInforme(){
+  var eq=String(A.s&&A.s.equipo||'PRES-ESP32').replace(/ · por internet$/,'');
+  return{equipo:eq,usuario:A.s&&A.s.usuario,
+    aviso:A.demo?'DEMOSTRACIÓN: datos inventados, no son mediciones reales.':/PRUEBA|inventad/i.test(eq)?'DATOS DE PRUEBA INVENTADOS: no son mediciones de ningún tablero real.':''};
+}
+$('ifCerrar').addEventListener('click',function(){$('informe').hidden=true;$('ifHoja').innerHTML='';document.body.classList.remove('imprimiendo')});
+$('ifImp').addEventListener('click',function(){document.body.classList.add('imprimiendo');window.print()});
+window.addEventListener('afterprint',function(){document.body.classList.remove('imprimiendo')});
 $('dlBtn').addEventListener('click',function(){
-  var a=deFecha($('dlDesde').value),b=deFecha($('dlHasta').value,true),t=tipoDl();
+  var a=deFecha($('dlDesde').value),b=deFecha($('dlHasta').value,true),t=tipoDl(),f=fmtDl();
+  if(f!=='csv'){
+    $('dlBtn').disabled=true;$('dlMsg').textContent='';limpiarListo();
+    var med;
+    bajarCsv(a,b,'mediciones').then(function(x){med=x;return bajarCsv(a,b,'eventos')}).then(function(ev){
+      $('dlEst').textContent='Armando '+(f==='xlsx'?'la planilla':'el informe')+'…';
+      var M=Informe.modelo(med,ev,a,b,metaInforme());
+      if(!M.filas.length&&!M.eventos.length)throw new Error('No hay datos en ese período.');
+      if(f==='pdf'){$('ifHoja').innerHTML=Informe.html(M);$('informe').hidden=false;$('informe').scrollTop=0;$('ifImp').focus();return}
+      return Informe.excel(M).then(function(blob){guardar(blob,(A.demo?'DEMO_':'')+'PRES-ESP32_informe_'+fecha(a)+'_a_'+fecha(b)+'.xlsx','planilla')});
+    }).then(function(){$('dlBtn').disabled=false;estimar();toast(f==='xlsx'?'Planilla lista.':'Informe listo.')},
+      function(e){$('dlBtn').disabled=false;estimar();$('dlMsg').textContent='No se pudo armar: '+e.message+' Puede volver a intentar; los datos del tablero no se afectan.'});
+    return;
+  }
   var tipos=t==='ambos'?['mediciones','eventos']:[t];
   $('dlBtn').disabled=true;$('dlMsg').textContent='';
   limpiarListo();
